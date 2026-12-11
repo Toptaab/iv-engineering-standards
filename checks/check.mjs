@@ -3,10 +3,17 @@
 // Managed by `iv-standards sync`. Do not edit in a project repo; change it in iv-engineering-standards.
 // Zero dependencies: runs with plain Node >= 18.
 //
-// Usage: node .iv/checks/check.mjs [--no-scripts] [--no-diff] [--base <branch>]
+// Usage:
+//   node .iv/checks/check.mjs [--no-scripts] [--no-diff] [--no-ai] [--base <branch>]   pre-push checks
+//   node .iv/checks/check.mjs stamp [--tool <name>]   stamp .iv/last-review.md after an AI review
+//
+// Env: IV_SKIP_AI=1 skips the AI review gate (emergency only; logged to .iv/review-skips.log)
+//      IV_AUTO_REVIEW=claude|codex|off overrides config.review.auto
 
 import { execSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const args = process.argv.slice(2);
@@ -36,51 +43,226 @@ const warnings = [];
 const fail = (rule, msg) => failures.push(`[${rule}] ${msg}`);
 const warn = (rule, msg) => warnings.push(`[${rule}] ${msg}`);
 
-console.log('▶ iv-standards check');
 
-// ---------------------------------------------------------------- 1. scripts
-if (!flag('--no-scripts')) {
-  const pm = detectPackageManager();
-  const scripts = pkg.scripts ?? {};
-  const custom = config.checks ?? {};
-  const steps = [
-    ['lint', 'C-MNT-01', custom.lint ?? (scripts.lint ? `${pm} run lint` : null)],
-    ['typecheck', 'C-MNT-02', custom.typecheck ?? (scripts.typecheck ? `${pm} run typecheck` : null)],
-    ['test', 'C-TEST-01', custom.test ?? (scripts.test ? `${pm} run test` : null)],
-  ];
-  for (const [name, rule, cmd] of steps) {
-    if (cmd === false) continue; // explicitly disabled in .iv/config.json
-    if (!cmd) {
-      warn(rule, `no "${name}" script in package.json (or "checks.${name}" in .iv/config.json) — skipped`);
-      continue;
+function runChecks() {
+  console.log('▶ iv-standards check');
+
+  // ---------------------------------------------------------------- 1. scripts
+  if (!flag('--no-scripts')) {
+    const pm = detectPackageManager();
+    const scripts = pkg.scripts ?? {};
+    const custom = config.checks ?? {};
+    const steps = [
+      ['lint', 'C-MNT-01', custom.lint ?? (scripts.lint ? `${pm} run lint` : null)],
+      ['typecheck', 'C-MNT-02', custom.typecheck ?? (scripts.typecheck ? `${pm} run typecheck` : null)],
+      ['test', 'C-TEST-01', custom.test ?? (scripts.test ? `${pm} run test` : null)],
+    ];
+    for (const [name, rule, cmd] of steps) {
+      if (cmd === false) continue; // explicitly disabled in .iv/config.json
+      if (!cmd) {
+        warn(rule, `no "${name}" script in package.json (or "checks.${name}" in .iv/config.json) — skipped`);
+        continue;
+      }
+      console.log(`\n── ${name}: ${cmd}`);
+      const r = spawnSync(cmd, { shell: true, stdio: 'inherit', env: { ...process.env, CI: 'true' } });
+      if (r.status !== 0) fail(rule, `${name} failed (${cmd})`);
     }
-    console.log(`\n── ${name}: ${cmd}`);
-    const r = spawnSync(cmd, { shell: true, stdio: 'inherit', env: { ...process.env, CI: 'true' } });
-    if (r.status !== 0) fail(rule, `${name} failed (${cmd})`);
   }
-}
 
-// ---------------------------------------------------------------- 2. diff rules
-if (!flag('--no-diff')) {
-  const baseRef = resolveBase(base);
-  if (!baseRef) {
-    warn('C-GIT-05', `base branch "${base}" not found locally or on origin — diff checks skipped`);
+  // ---------------------------------------------------------------- 2. diff rules
+  if (!flag('--no-diff')) {
+    const baseRef = resolveBase(base);
+    if (!baseRef) {
+      warn('C-GIT-05', `base branch "${base}" not found locally or on origin — diff checks skipped`);
+    } else {
+      const mb = sh(`git merge-base ${baseRef} HEAD`).trim();
+      console.log(`\n── diff rules vs ${baseRef} (${mb.slice(0, 7)})`);
+      runDiffRules(mb);
+    }
+  }
+
+  // ---------------------------------------------------------------- 3. AI review gate
+  if (!flag('--no-ai')) aiReviewGate();
+
+  // ---------------------------------------------------------------- report
+  console.log('');
+  for (const w of warnings) console.log(`⚠️  ${w}`);
+  for (const f of failures) console.log(`❌ ${f}`);
+  if (failures.length) {
+    console.log(`\n✖ iv-standards: ${failures.length} MUST failure(s). Fix them, then push again.`);
+    process.exitCode = 1; // not process.exit(): lets piped stdout flush on macOS
   } else {
-    const mb = sh(`git merge-base ${baseRef} HEAD`).trim();
-    console.log(`\n── diff rules vs ${baseRef} (${mb.slice(0, 7)})`);
-    runDiffRules(mb);
+    console.log(`\n✔ iv-standards: passed${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`);
   }
 }
 
-// ---------------------------------------------------------------- report
-console.log('');
-for (const w of warnings) console.log(`⚠️  ${w}`);
-for (const f of failures) console.log(`❌ ${f}`);
-if (failures.length) {
-  console.log(`\n✖ iv-standards: ${failures.length} MUST failure(s). Fix them, then push again.`);
-  process.exitCode = 1; // not process.exit(): lets piped stdout flush on macOS
-} else {
-  console.log(`\n✔ iv-standards: passed${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`);
+// ================================================================ AI review gate
+
+const REVIEW_FILE = '.iv/last-review.md';
+const STAMP_RE = /<!-- iv-review: (.+?) -->/;
+
+/** Hash of the committed diff vs base, excluding the review file itself. Same function for stamp and gate. */
+function reviewTarget() {
+  const baseRef = resolveBase(base);
+  if (!baseRef) return null;
+  const mb = sh(`git merge-base ${baseRef} HEAD`).trim();
+  const diff = sh(`git diff --no-color --no-ext-diff ${mb} HEAD -- . ":(exclude)${REVIEW_FILE}"`);
+  return {
+    baseRef,
+    head: sh('git rev-parse HEAD').trim(),
+    empty: diff.trim() === '',
+    diffHash: createHash('sha256').update(diff).digest('hex').slice(0, 16),
+  };
+}
+
+function parseCounts(report) {
+  const must = report.match(/^#{2,4}\s*MUST\s*\((\d+)\)/m);
+  const should = report.match(/^#{2,4}\s*SHOULD\s*\((\d+)\)/m);
+  if (!must) return null;
+  return { must: Number(must[1]), should: should ? Number(should[1]) : 0 };
+}
+
+function readStamp() {
+  if (!existsSync(REVIEW_FILE)) return null;
+  const text = readFileSync(REVIEW_FILE, 'utf8');
+  const m = text.match(STAMP_RE);
+  if (!m) return { text, stamp: null };
+  const stamp = Object.fromEntries(m[1].split(' ').map((kv) => kv.split('=')));
+  return { text, stamp };
+}
+
+function stampReview(tool) {
+  if (!existsSync(REVIEW_FILE)) {
+    console.error(`✖ ${REVIEW_FILE} not found — save the iv-review report there first`);
+    process.exitCode = 1;
+    return;
+  }
+  const t = reviewTarget();
+  if (!t) {
+    console.error(`✖ base branch "${base}" not found — cannot stamp the review`);
+    process.exitCode = 1;
+    return;
+  }
+  const dirty = sh('git status --porcelain').split('\n').filter((l) => l && !l.endsWith(REVIEW_FILE));
+  const report = readFileSync(REVIEW_FILE, 'utf8').replace(STAMP_RE, '').replace(/^\s+/, '');
+  const counts = parseCounts(report);
+  if (!counts) {
+    console.error(`✖ ${REVIEW_FILE} has no "#### MUST (<n>)" heading — it is not an iv-review report`);
+    process.exitCode = 1;
+    return;
+  }
+  const line = `<!-- iv-review: head=${t.head} diff=${t.diffHash} base=${t.baseRef} must=${counts.must} should=${counts.should} tool=${tool} at=${new Date().toISOString()} -->`;
+  writeFileSync(REVIEW_FILE, `${line}\n${report}`);
+  console.log(`✔ stamped ${REVIEW_FILE}: MUST ${counts.must}, SHOULD ${counts.should}, diff ${t.diffHash} @ ${t.head.slice(0, 7)}`);
+  if (dirty.length) {
+    console.log(`⚠️  you have uncommitted changes — the review covers committed code only. Commit, then run iv-review again before pushing.`);
+  }
+  if (counts.must > 0) console.log(`✖ ${counts.must} MUST violation(s): fix them, commit, and run iv-review again. Push stays blocked until MUST = 0.`);
+}
+
+function aiReviewGate() {
+  const rule = 'C-GIT-04';
+  const reviewCfg = config.review ?? {};
+  if (reviewCfg.required === false) return;
+  if (process.env.IV_SKIP_AI === '1') {
+    const t = reviewTarget();
+    const who = safe('git config user.email') || 'unknown';
+    appendFileSync('.iv/review-skips.log', `${new Date().toISOString()} ${who} head=${t?.head ?? '?'} branch=${safe('git rev-parse --abbrev-ref HEAD')}\n`);
+    warn(rule, 'AI review SKIPPED with IV_SKIP_AI=1 — write "SKIPPED: <reason>" in the PR "AI review summary" and run iv-review before merge');
+    return;
+  }
+  const t = reviewTarget();
+  if (!t) {
+    warn(rule, `base branch "${base}" not found — AI review gate skipped`);
+    return;
+  }
+  if (t.empty) return; // nothing to review (e.g. pushing the base branch itself)
+
+  console.log(`\n── AI review gate (diff ${t.diffHash} @ ${t.head.slice(0, 7)})`);
+  let state = reviewState(t);
+
+  if (state.status !== 'ok' && state.status !== 'must' && failures.length === 0) {
+    const runner = pickRunner(reviewCfg);
+    if (runner) {
+      console.log(`   review ${{ missing: 'not found', invalid: 'not stamped', stale: 'out of date' }[state.status]} — running iv-review headless with ${runner.name} (set IV_AUTO_REVIEW=off to disable)…`);
+      if (runHeadless(runner, reviewCfg.timeoutSec ?? 600)) state = reviewState(t);
+    }
+  }
+
+  const how = 'run iv-review (Claude/Cursor/Copilot: /iv-review · Kiro: #iv-review · Codex: $iv-review), then push again';
+  if (state.status === 'missing') fail(rule, `no AI review found (${REVIEW_FILE}) — ${how}`);
+  else if (state.status === 'invalid') fail(rule, `${REVIEW_FILE} is not a stamped iv-review report — ${how}`);
+  else if (state.status === 'stale') fail(rule, `AI review is out of date (reviewed diff ${state.stamp.diff}, now ${t.diffHash}) — ${how}`);
+  else if (state.status === 'must') fail(rule, `AI review found ${state.stamp.must} MUST violation(s) — fix them, commit, and ${how}`);
+  else {
+    console.log(`   ✔ AI review up to date: MUST 0, SHOULD ${state.stamp.should} (${state.stamp.tool}, ${state.stamp.at})`);
+    if (Number(state.stamp.should) > 0) warn(rule, `AI review has ${state.stamp.should} SHOULD item(s) — explain skipped ones in the PR`);
+  }
+}
+
+function reviewState(t) {
+  const r = readStamp();
+  if (!r) return { status: 'missing' };
+  if (!r.stamp || !r.stamp.diff || r.stamp.must === undefined) return { status: 'invalid' };
+  if (r.stamp.diff !== t.diffHash) return { status: 'stale', stamp: r.stamp };
+  if (Number(r.stamp.must) > 0) return { status: 'must', stamp: r.stamp };
+  return { status: 'ok', stamp: r.stamp };
+}
+
+function pickRunner(reviewCfg) {
+  const pref = process.env.IV_AUTO_REVIEW ?? reviewCfg.auto ?? 'detect';
+  if (pref === 'off' || pref === false) return null;
+  const has = (bin) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { stdio: 'ignore' }).status === 0;
+  const runners = {
+    claude: { name: 'claude', bin: 'claude' },
+    codex: { name: 'codex', bin: 'codex' },
+  };
+  if (pref !== 'detect') return runners[pref] && has(runners[pref].bin) ? runners[pref] : null;
+  return ['claude', 'codex'].map((k) => runners[k]).find((r) => has(r.bin)) ?? null;
+}
+
+function runHeadless(runner, timeoutSec) {
+  const prompt =
+    'Follow .iv/standards/iv-review.md exactly to review the committed diff of this branch. ' +
+    'You are running non-interactively from a git pre-push hook: do not write or edit any file and do not run the stamp command. ' +
+    'Print only the final report in the required markdown format, nothing else.';
+  const dir = mkdtempSync(join(tmpdir(), 'iv-review-'));
+  const out = join(dir, 'report.md');
+  let r;
+  if (runner.name === 'claude') {
+    r = spawnSync(
+      'claude',
+      ['-p', prompt, '--allowedTools', 'Read', 'Grep', 'Glob', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git fetch:*)', 'Bash(git status:*)', 'Bash(git merge-base:*)', 'Bash(ls:*)'],
+      { encoding: 'utf8', timeout: timeoutSec * 1000, maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'] },
+    );
+    if (r.status === 0) writeFileSync(out, r.stdout);
+  } else {
+    r = spawnSync('codex', ['exec', '--sandbox', 'read-only', '--output-last-message', out, prompt], {
+      encoding: 'utf8',
+      timeout: timeoutSec * 1000,
+      maxBuffer: 32 * 1024 * 1024,
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
+  }
+  if (r.status !== 0 || !existsSync(out)) {
+    console.log(`   ⚠️  headless review with ${runner.name} failed (${r.error?.message ?? `exit ${r.status}`})`);
+    return false;
+  }
+  const report = readFileSync(out, 'utf8');
+  const start = report.search(/^#{2,4}\s*iv-review summary/m);
+  writeFileSync(REVIEW_FILE, start >= 0 ? report.slice(start) : report);
+  stampReview(runner.name);
+  process.exitCode = undefined;
+  console.log(`   report saved to ${REVIEW_FILE} — paste it into the PR "AI review summary"`);
+  return true;
+}
+
+function safe(cmd) {
+  try {
+    return sh(cmd).trim();
+  } catch {
+    return '';
+  }
 }
 
 // ================================================================ helpers
@@ -292,4 +474,11 @@ function readJson(p) {
 
 function sh(cmd) {
   return execSync(cmd, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+// ---------------------------------------------------------------- entry (last, after all module constants)
+if (args[0] === 'stamp') {
+  stampReview(opt('--tool') ?? 'manual');
+} else {
+  runChecks();
 }

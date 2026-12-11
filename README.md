@@ -101,7 +101,25 @@ npx --yes github:Toptaab/iv-engineering-standards check
 | ไฟล์ component ใหม่ / primitive ใหม่ที่ยังไม่ลงรายการ | F-DS-10, F-DS-02 | warn |
 | `any` / `@ts-ignore` ไม่มี comment, `dangerouslySetInnerHTML`, `synchronize: true` | C-MNT-03, F-SEC-08, B-REL-09 | warn |
 
-รันเองได้ด้วย `npm run iv:check` (เพิ่ม `-- --no-scripts` เพื่อตรวจเฉพาะ diff)
+### AI review gate (บังคับรีวิวก่อน push)
+
+หลังผ่าน check ข้างบน pre-push จะเช็ก `.iv/last-review.md`:
+
+| สถานะ | ผล |
+|---|---|
+| ไม่มีไฟล์ / ไม่ได้ stamp | บล็อก ให้รัน iv-review |
+| stamp ไม่ตรงกับ diff ปัจจุบัน (commit เพิ่มหลังรีวิว, rebase แล้ว diff เปลี่ยน) | บล็อก ให้รีวิวใหม่ |
+| MUST > 0 | บล็อก ให้แก้แล้วรีวิวใหม่ |
+| MUST = 0 | ผ่าน (SHOULD แสดงเป็น warning) |
+
+- **รีวิวเองใน tool:** iv-review เขียนรายงานลง `.iv/last-review.md` แล้วรัน `node .iv/checks/check.mjs stamp` ซึ่งบันทึก commit, hash ของ diff และจำนวน MUST/SHOULD ไว้บรรทัดแรก
+- **รีวิวอัตโนมัติ:** ถ้าเครื่องมี `claude` หรือ `codex` CLI และรีวิวหาย / เก่า pre-push จะรัน iv-review แบบ headless ให้เอง (ทดสอบแล้วประมาณ 20 วินาที) ปิดได้ด้วย `"review": { "auto": "off" }` ใน config หรือ `IV_AUTO_REVIEW=off`; บังคับตัวที่ใช้ด้วย `"claude"` / `"codex"`
+- รีวิวเฉพาะโค้ดที่ commit แล้ว ให้ commit ก่อนแล้วค่อยรีวิว
+- `.iv/last-review.md` ถูก gitignore: เป็นผลเฉพาะเครื่อง ถ้า commit เข้าไป diff จะเปลี่ยนทุกครั้งที่รีวิว (ไก่กับไข่) ให้ก๊อปเนื้อหาไปวางใน PR แทน
+- **ฉุกเฉิน:** `IV_SKIP_AI=1 git push` ข้ามเฉพาะ AI gate (check อื่นยังรัน) บันทึกลง `.iv/review-skips.log` และต้องเขียน `SKIPPED: <เหตุผล>` ใน PR แล้วรีวิวให้เสร็จก่อน merge
+- ปิดทั้ง gate ระดับโปรเจกต์: `"review": { "required": false }` (ต้องมี ADR)
+
+รันเองได้ด้วย `npm run iv:check` (เพิ่ม `-- --no-scripts` เพื่อตรวจเฉพาะ diff, `-- --no-ai` เพื่อข้าม AI gate ตอนลองเอง)
 ถ้าจำเป็นต้องยกเว้นบรรทัดไหน ใส่ comment `// iv-allow <console|secret|storage|public-env|html|raw-sql|ds>: เหตุผล` ในบรรทัดนั้น แล้วอธิบายใน PR
 
 กฎที่ต้องใช้วิจารณญาณ (IDOR, N+1, error format ฯลฯ) ไม่อยู่ใน hook ให้ AI review (`iv-review`) และคน review ตรวจ
@@ -109,9 +127,9 @@ npx --yes github:Toptaab/iv-engineering-standards check
 ## Workflow ของ dev
 
 1. เขียนโค้ด AI tool อ่านมาตรฐานผ่าน `AGENTS.md` / rules ของ tool นั้นอัตโนมัติ
-2. ก่อนเปิด PR สั่ง `iv-review` ใน tool ที่ใช้ แก้ MUST ให้หมด
-3. `git push` → pre-push check
-4. เปิด PR วางผล iv-review ในส่วน "AI review summary"
+2. commit แล้วสั่ง `iv-review` ใน tool ที่ใช้ แก้ MUST ให้หมด (หรือ push เลย ถ้ามี claude / codex CLI hook จะรีวิวให้)
+3. `git push` → pre-push check + AI review gate
+4. เปิด PR วางเนื้อหา `.iv/last-review.md` ในส่วน "AI review summary"
 
 ## พัฒนา repo นี้
 

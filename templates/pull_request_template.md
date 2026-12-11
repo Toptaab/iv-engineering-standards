@@ -12,6 +12,8 @@
 - Copilot (VS Code): /iv-review
 - Kiro: พิมพ์ #iv-review ในแชท
 - Codex: $iv-review หรือ "run iv-review"
+pre-push บังคับให้รีวิวก่อน push อยู่แล้ว ผลล่าสุดอยู่ที่ .iv/last-review.md ก๊อปมาวางได้เลย
+ถ้า push ด้วย IV_SKIP_AI=1 ให้เขียน "SKIPPED: <เหตุผล>" แล้วรัน iv-review ให้เสร็จก่อน merge
 PR ที่ไม่มีส่วนนี้ หรือยังมี MUST ค้าง จะไม่ถูก review
 -->
 

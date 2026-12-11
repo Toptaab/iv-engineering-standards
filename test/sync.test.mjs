@@ -77,7 +77,7 @@ test('pre-push check fails on MUST violations and passes on clean diffs', () => 
   git('checkout -qb feature/x');
 
   const run = () =>
-    spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts'], { cwd: dir, encoding: 'utf8' });
+    spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts', '--no-ai'], { cwd: dir, encoding: 'utf8' });
 
   w('apps/api/src/order.service.ts', 'export const find = (id: string) => id;\n');
   git('add -A');
@@ -114,7 +114,7 @@ test('design-system rules: tokens, raw elements, UI libraries, new components', 
   git('commit -qm "chore: base"');
   git('checkout -qb feature/ds');
 
-  const run = () => spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts'], { cwd: dir, encoding: 'utf8' });
+  const run = () => spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts', '--no-ai'], { cwd: dir, encoding: 'utf8' });
 
   // Clean: uses primitive + tokens, token file may hold hex.
   w('apps/web/features/order/components/order-actions.tsx', 'import { Button } from "@/components/ui/button";\nexport const A = () => <Button className="bg-primary p-4">ok</Button>;\n');
@@ -148,4 +148,56 @@ test('design-system rules: tokens, raw elements, UI libraries, new components', 
   assert.match(r.stdout, /F-DS-08.*raw <button>/);
   assert.match(r.stdout, /F-DS-03.*@mui\/material/);
   assert.doesNotMatch(r.stdout, /globals\.css.*F-DS|F-DS.*globals\.css/);
+});
+
+test('AI review gate: missing, stamped, stale, MUST, skip', () => {
+  const { dir, w, git } = fixture();
+  sync({ target: dir, log: quiet });
+  git('add -A');
+  git('commit -qm "chore: sync"');
+  git('checkout -qb feature/gate');
+  w('apps/api/src/a.ts', 'export const a = 1;\n');
+  git('add -A');
+  git('commit -qm "feat: a"');
+
+  const env = { ...process.env, IV_AUTO_REVIEW: 'off', IV_SKIP_AI: '' };
+  const check = (extra = {}) =>
+    spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts'], { cwd: dir, encoding: 'utf8', env: { ...env, ...extra } });
+  const stamp = () => spawnSync('node', ['.iv/checks/check.mjs', 'stamp', '--tool', 'test'], { cwd: dir, encoding: 'utf8', env });
+  const report = (must) => `### iv-review summary\n\n#### MUST (${must})\n\n#### SHOULD (1)\n`;
+
+  let r = check();
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /C-GIT-04.*no AI review found/);
+
+  w('.iv/last-review.md', report(0));
+  r = check();
+  assert.match(r.stdout, /not a stamped iv-review report/);
+
+  assert.equal(stamp().status, 0);
+  assert.match(readFileSync(join(dir, '.iv/last-review.md'), 'utf8'), /^<!-- iv-review: head=\w+ diff=\w+ .*must=0 should=1 tool=test/);
+  r = check();
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /AI review up to date: MUST 0, SHOULD 1/);
+
+  w('apps/api/src/b.ts', 'export const b = 2;\n');
+  git('add apps');
+  git('commit -qm "feat: b"');
+  r = check();
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /AI review is out of date/);
+
+  w('.iv/last-review.md', report(2));
+  stamp();
+  r = check();
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /found 2 MUST violation/);
+
+  r = check({ IV_SKIP_AI: '1' });
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /SKIPPED/);
+  assert.match(readFileSync(join(dir, '.iv/review-skips.log'), 'utf8'), /t@example\.com/);
+
+  const ignored = spawnSync('git', ['check-ignore', '.iv/last-review.md', '.iv/review-skips.log'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(ignored.status, 0, 'review artifacts must be gitignored');
 });

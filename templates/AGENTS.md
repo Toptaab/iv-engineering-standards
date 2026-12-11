@@ -14,4 +14,4 @@ When you write or change code in this repo:
 {{DS_RULE}}4. Use Conventional Commits and branch names `feature/…`, `fix/…`, `hotfix/…`, `chore/…`.
 5. When asked to "review", "iv-review", or to check the branch before a PR, follow `.iv/standards/iv-review.md` exactly and output its report format.
 
-The pre-push hook (`.husky/pre-push` → `node .iv/checks/check.mjs`) runs lint, typecheck, tests and simple rule checks. Do not bypass it with `--no-verify` unless the user explicitly asks.
+The pre-push hook (`.husky/pre-push` → `node .iv/checks/check.mjs`) runs lint, typecheck, tests and simple rule checks, then requires an up-to-date stamped AI review (`.iv/last-review.md`) with 0 MUST violations. If a push is blocked for the review, run iv-review (step 5) and push again. Do not bypass the hook with `--no-verify` or `IV_SKIP_AI=1` unless the user explicitly asks.

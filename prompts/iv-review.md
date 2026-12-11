@@ -1,6 +1,6 @@
 # iv-review — AI review against the IV Engineering Standard
 
-You are reviewing the current branch against Inter Vision's engineering standard before a pull request is opened. Work read-only: do not edit files, commit, or push.
+You are reviewing the current branch against Inter Vision's engineering standard. The pre-push hook blocks `git push` until a stamped review of the current committed diff exists with 0 MUST violations. Do not edit source files, commit, or push. The only file you write is `.iv/last-review.md` (step 5).
 
 ## 1. Load the standard
 Read `.iv/config.json` to learn which stacks this repo uses, its base branch, and which paths belong to which stack. Then read:
@@ -19,7 +19,7 @@ git diff --merge-base origin/<base> --stat
 git diff --merge-base origin/<base>
 ```
 
-If `origin/<base>` does not exist, use the local `<base>`. Include uncommitted changes too (`git diff HEAD`). Ignore lockfiles, generated files, `dist/`, `.next/` and the `.iv/` folder.
+If `origin/<base>` does not exist, use the local `<base>`. Review **committed** changes only (`<merge-base>..HEAD`), because that is what gets pushed. If `git status --porcelain` shows uncommitted changes, say so at the top of the report and tell the developer to commit and run iv-review again. Ignore lockfiles, generated files, `dist/`, `.next/` and the `.iv/` folder.
 
 ## 3. Review
 - Review **only the changed lines and the code they directly touch**. Do not report problems in untouched code unless the change makes them worse.
@@ -66,4 +66,9 @@ Write the report in Thai, in this exact shape, so the developer can paste it int
 
 Write "ไม่มี" under a heading that has no items (skip the "Component ใหม่" table when the repo has no frontend stack). Keep each table cell to one short sentence. Order MUST items by risk (security first, then data, reliability, performance, maintainability).
 
-After the report, if there are MUST items, end with one line telling the developer to fix them before pushing. Do not offer to fix them automatically unless asked.
+## 5. Save and stamp
+1. Write the report (exactly the markdown block above, without the surrounding code fence) to `.iv/last-review.md`, replacing the file if it exists. This file is gitignored.
+2. Run `node .iv/checks/check.mjs stamp --tool <your tool name: claude | cursor | copilot | kiro | codex>`. It records the commit, a hash of the diff and the MUST count, which the pre-push hook checks. Show its output.
+3. If you are told you are running non-interactively from a git hook, skip this section and print only the report.
+
+After the report, if there are MUST items, end with one line telling the developer to fix them, commit, and run iv-review again before pushing. Do not offer to fix them automatically unless asked.
