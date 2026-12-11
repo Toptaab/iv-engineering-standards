@@ -33,6 +33,12 @@ If `origin/<base>` does not exist, use the local `<base>`. Review **committed** 
   4. If a new primitive or shared component was added, check it uses tokens only, has variants, forwards `className`/`ref`, meets §4 accessibility, and is added to the inventory (`F-DS-12`, `F-DS-02`).
   5. For every new or changed UI action that changes data (calls a mutation, Server Action, POST/PUT/PATCH/DELETE, or a form submit), check it opens a one-step confirm (`ConfirmDialog` or a modal with a confirm step) before the call. Report a direct call from a single click as `F-REL-07` (MUST), and a vague dialog ("แน่ใจไหม?", "ตกลง" button, no destructive variant on irreversible actions) as `F-REL-07` too.
   Put a "Component ใหม่" list in the report (see output) even when there are no violations.
+- **Excuse comments and exceptions (`C-EXC-*`)** — check this on every review, in every language the comments are written in (Thai and English):
+  1. Report any added or changed comment that excuses, defers or waives a rule (e.g. "ไว้ก่อน", "ชั่วคราว", "for now", "workaround", "intentionally skip validation", "TODO", a rule ID cited to justify not following it) as `C-EXC-01` (MUST). The fix is always: remove the comment and follow the rule, or open a ticket, or write an ADR.
+  2. Report suppression directives (`eslint-disable*`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, coverage ignores, `biome-ignore`, `NOSONAR`) and skipped/focused tests as `C-EXC-02` / `C-EXC-01` unless the same line references an ADR. For each referenced `ADR-NNN`, open the file in the ADR folder (`adrDir` in config, default `docs/adr`): it must exist, be `status: accepted`, and actually cover this rule and this code. Otherwise report `C-EXC-03`.
+  3. If the diff adds or edits an ADR and sets `status: accepted`, list it under "ต้องตรวจเพิ่ม" so a human confirms the approval (`C-EXC-04`).
+  4. Ordinary comments that explain business logic or a non-obvious algorithm are fine — do not report them.
+  5. In the "ข้อยกเว้นที่ต้องเขียนเหตุผลใน PR" section, every MUST exception must name its ADR number.
 - Process rules that a diff cannot show (backup, alerting owner, restore test) are out of scope unless the diff touches them.
 
 ## 4. Output

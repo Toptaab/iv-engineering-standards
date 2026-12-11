@@ -69,9 +69,9 @@ applies_to: ทุก repo (backend, frontend, fullstack)
 ### 3.1 Lint, format, types
 - `C-MNT-01` **MUST** ESLint + Prettier ใช้ config เดียวกันทั้ง repo
 - `C-MNT-02` **MUST** TypeScript `strict: true`
-- `C-MNT-03` **MUST** ห้าม `any` โดยไม่มี comment เหตุผล (รวม `as any`, `@ts-ignore`) ใช้ `unknown` + narrow แทน
+- `C-MNT-03` **MUST** ห้าม `any` (รวม `as any`, `any[]`) ใช้ `unknown` + narrow หรือ type จริง ข้อยกเว้นทำได้ผ่าน ADR เท่านั้น (ดู §3.6)
 - `C-MNT-04` **MUST** ห้าม `console.log` ใน production code (backend ใช้ logger, frontend ลบก่อน merge)
-- `C-MNT-05` **SHOULD** ห้ามทิ้งโค้ดที่ comment out ไว้ หรือ `TODO` ที่ไม่มี ticket อ้างอิง
+- `C-MNT-05` **MUST** ห้ามทิ้งโค้ดที่ comment out ไว้ และห้าม `TODO` / `FIXME` / `HACK` ในโค้ด งานที่ค้างให้เปิด ticket
 
 ### 3.2 Testing
 - `C-TEST-01` **MUST** logic ที่เพิ่มหรือแก้ ต้องมี test ครอบ
@@ -101,7 +101,26 @@ applies_to: ทุก repo (backend, frontend, fullstack)
 ### 3.5 Documentation
 - `C-DOC-01` **MUST** README มีวิธีรัน local, env ที่ต้องใช้, วิธี deploy
 - `C-DOC-02` **MUST** เพิ่ม env ใหม่ = อัปเดต `.env.example` ใน PR เดียวกัน
-- `C-DOC-03` **MUST** ข้อยกเว้นจากมาตรฐานนี้บันทึกเป็น ADR
+- `C-DOC-03` **MUST** ข้อยกเว้นจากมาตรฐานนี้บันทึกเป็น ADR (ดู §3.6)
+
+### 3.6 Comment ในโค้ด และข้อยกเว้น (ADR)
+
+> โค้ดต้องไม่มี comment ที่ใช้เป็นข้ออ้างไม่ทำตามมาตรฐาน AI มักเขียน comment แบบนี้เพื่อ "อธิบาย" ว่าทำไมไม่ทำตามเงื่อนไข ข้อยกเว้นจริงต้องเป็นการตัดสินใจของคน บันทึกเป็น ADR
+
+**comment ที่อนุญาต:** อธิบายว่าโค้ด *ทำอะไร / ทำไม* ในเชิงธุรกิจหรือ algorithm ที่ไม่ชัดเจน เช่น `// ภาษีคิดจากยอดก่อนส่วนลด ตามประกาศกรมสรรพากร`, JSDoc ของ public API, license header, `prettier-ignore` (format อย่างเดียว)
+
+**comment ที่ห้าม:**
+- ข้ออ้าง / ผัดผ่อน: "ไว้ก่อน", "ชั่วคราว", "for now", "workaround", "intentionally …", "skip validation เพราะ …", "not following …", `TODO` / `FIXME` / `HACK`
+- อ้างรหัสกฎในโค้ดเพื่อบอกว่าไม่ทำ เช่น `// ไม่ทำ B-SEC-09 เพราะ…`
+- คำสั่งปิดการตรวจ: `eslint-disable*`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `istanbul/c8/v8 ignore`, `biome-ignore`, `stylelint-disable*`, `NOSONAR`
+- test ที่ถูกข้าม: `it.skip`, `xit`, `describe.skip`, `.only`, `test.todo`
+
+- `C-EXC-01` **MUST** ห้าม comment แก้ตัว / ผัดผ่อน และห้าม skip test ในโค้ด เจอแล้วให้ลบ แล้วทำตามกฎ หรือเปิด ticket
+- `C-EXC-02` **MUST** ห้ามคำสั่งปิดการตรวจ (lint, type, coverage) เว้นแต่บรรทัดนั้นอ้าง ADR ที่ accepted แล้ว เช่น `// eslint-disable-next-line no-restricted-syntax -- ADR-012`
+- `C-EXC-03` **MUST** ข้อยกเว้นจากกฎ MUST ทุกข้อต้องมี ADR ที่ `docs/adr/ADR-NNN-<ชื่อ>.md` (path ตั้งได้ใน `.iv/config.json` → `adrDir`) สถานะ `accepted` และอนุมัติโดย Tech Lead; โค้ดที่ใช้ข้อยกเว้นอ้างแค่เลข ADR ไม่เขียนเหตุผลซ้ำใน comment
+- `C-EXC-04` **MUST** AI ห้ามสร้างหรือเปลี่ยนสถานะ ADR เป็น `accepted` เอง ถ้าทำตามกฎไม่ได้ ให้หยุดแล้วบอกคน AI ร่าง ADR สถานะ `proposed` ได้
+- `C-EXC-05` **SHOULD** ข้อ SHOULD ที่ไม่ทำ เขียนเหตุผลในคำอธิบาย PR (ไม่ใช่ใน comment โค้ด)
+- ข้อมูลลับ (`C-SEC-01`) ไม่มีข้อยกเว้น แม้มี ADR
 
 ---
 

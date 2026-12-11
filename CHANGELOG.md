@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-draft.5 — 2026-12-11
+- เพิ่ม `common.md` §3.6 (`C-EXC-01`…`C-EXC-05`): ห้าม comment แก้ตัว / ผัดผ่อน / TODO, ห้ามคำสั่งปิดการตรวจ และห้าม skip test; ข้อยกเว้นต้องเป็น ADR ที่ `accepted`; AI ห้ามอนุมัติ ADR เอง
+- `C-MNT-03` (`any`) และ `C-MNT-05` (TODO / โค้ดที่ comment ทิ้ง) เป็น MUST ไม่มีข้อยกเว้นด้วย comment อีกต่อไป
+- ยกเลิก `// iv-allow …`: บรรทัดที่ผิดกฎได้ต้องอ้าง `ADR-NNN` ที่มีไฟล์จริงและ `status: accepted`; secret ไม่มีข้อยกเว้น
+- sync สร้าง `docs/adr/README.md` + `ADR-000-template.md`; pre-push ตรวจ comment แก้ตัว (ไทย + อังกฤษ), suppression, skip test, ADR ที่อ้าง
+- AGENTS.md, iv-review, PR template อัปเดตตาม
+
 ## 1.0.0-draft.4 — 2026-12-11
 - บังคับ AI review ก่อน push (`C-GIT-04`): pre-push ต้องเจอ `.iv/last-review.md` ที่ stamp ตรงกับ diff ปัจจุบัน และ MUST = 0
 - `node .iv/checks/check.mjs stamp` บันทึก HEAD, hash ของ diff, จำนวน MUST/SHOULD ลงไฟล์รีวิว; iv-review ทุก tool เรียกเองตอนจบ

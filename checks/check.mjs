@@ -265,6 +265,100 @@ function safe(cmd) {
   }
 }
 
+// ================================================================ comments & ADR exceptions (C-EXC)
+
+const adrCache = new Map();
+
+/** Finds ADR-NNN references on a line and checks each exists in adrDir with status accepted. */
+function adrRefs(at, text) {
+  const ids = [...text.matchAll(/\bADR-(\d{3,})\b/g)].map((m) => m[1]);
+  if (!ids.length) return { valid: false, ids };
+  let valid = true;
+  for (const id of ids) {
+    const state = adrState(id);
+    if (state !== 'accepted') {
+      valid = false;
+      fail('C-EXC-03', `${at}: references ADR-${id} but ${state === 'missing' ? `no ${adrDir()}/ADR-${id}-*.md exists` : `its status is "${state}", not accepted`}`);
+    }
+  }
+  return { valid, ids };
+}
+
+function adrDir() {
+  return (config.adrDir ?? 'docs/adr').replace(/\/$/, '');
+}
+
+function adrState(id) {
+  if (adrCache.has(id)) return adrCache.get(id);
+  let state = 'missing';
+  const dir = adrDir();
+  const ls = safe(`git ls-files -co --exclude-standard -- "${dir}"`).split('\n');
+  const file = ls.find((f) => new RegExp(`(^|/)ADR-${id}([-_ ].*)?\\.md$`).test(f));
+  if (file && existsSync(file)) {
+    const m = readFileSync(file, 'utf8').match(/^\s*\**status\**\s*[:|]\s*\**\s*([A-Za-z-]+)/im);
+    state = m ? m[1].toLowerCase() : 'unknown';
+  }
+  adrCache.set(id, state);
+  return state;
+}
+
+function stripStrings(text) {
+  return text.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
+}
+
+/** Returns the comment part of a source line, or '' (rough: good enough for single added lines). */
+function commentOf(text, isStyle) {
+  const t = stripStrings(text);
+  const block = t.match(/\/\*(.*?)(\*\/|$)/);
+  if (block) return block[1];
+  if (!isStyle) {
+    const line = t.match(/(?:^|[^:])\/\/(.*)$/); // skip "://" in URLs
+    if (line) return line[1];
+  }
+  const cont = t.match(/^\s*\*(?!\/)\s?(.*)$/); // continuation line of a block comment
+  return cont ? cont[1] : '';
+}
+
+const SUPPRESS = /(?<![\w-])(eslint-disable(?:-next-line|-line)?|@ts-ignore|@ts-expect-error|@ts-nocheck|istanbul ignore|c8 ignore|v8 ignore|biome-ignore|stylelint-disable(?:-next-line|-line)?|NOSONAR|jscpd:ignore)/i;
+const EXCUSE = new RegExp(
+  [
+    String.raw`\b(TODO|FIXME|HACK|XXX)\b`,
+    String.raw`\bwork-?around\b`,
+    String.raw`\btemporar(y|ily)\b`,
+    String.raw`\bfor now\b`,
+    String.raw`\bquick (fix|hack)\b`,
+    String.raw`\b(intentional(ly)?|deliberately|on purpose)\b`,
+    String.raw`\b(skip|skips|skipped|skipping|bypass|bypasses|bypassing|ignore|ignores|ignoring|disable|disables|disabling)\s+(the\s+)?(rule|lint|linter|check|checks|validation|guard|auth|test|tests|review|standard|type ?check)`,
+    String.raw`\bnot\s+(yet\s+)?(implemented|validated|checked|handled|following|compliant|tested)\b`,
+    String.raw`\b(violat\w*|exception to (the )?(rule|standard))\b`,
+    String.raw`\b(C|B|F)-[A-Z0-9]+-\d{2}\b`, // citing a standard rule in code is almost always a waiver
+    'ชั่วคราว', 'ไว้ก่อน', 'เดี๋ยวค่อย', 'ทีหลัง', 'ข้ามไป', 'ข้าม(การ)?(ตรวจ|เช็[คก]|validate|test)',
+    'ยังไม่(ได้)?(ทำ|ตรวจ|เช็[คก]|validate|test)', 'ไม่ต้อง(ตรวจ|เช็[คก]|validate|test)', 'ยกเว้น(กฎ|มาตรฐาน)', 'จงใจ', 'ตั้งใจไม่',
+  ].join('|'),
+  'i',
+);
+
+function checkComments(file, at, text, adr, isCode, isTest) {
+  const isStyle = /\.(css|scss|sass|less)$/.test(file);
+  if (!isCode && !isStyle) return;
+  const comment = commentOf(text, isStyle);
+
+  // Skipped / focused tests are an excuse too.
+  if (isTest && /\b(it|test|describe)\.(skip|todo|only)\s*\(|\bx(it|describe|test)\s*\(/.test(stripStrings(text)) && !adr.valid) {
+    fail('C-EXC-01', `${at}: skipped or focused test — fix or delete the test (exceptions only via an accepted ADR)`);
+  }
+  if (!comment) return;
+
+  if (SUPPRESS.test(comment) && !adr.valid) {
+    fail('C-EXC-02', `${at}: suppression comment (${comment.match(SUPPRESS)[1]}) without an accepted ADR — fix the code, or write an ADR and reference it on this line (e.g. "-- ADR-012")`);
+    return;
+  }
+  const excuse = comment.match(EXCUSE);
+  if (excuse && !adr.ids.length) {
+    fail('C-EXC-01', `${at}: comment looks like an excuse/deferral ("${excuse[0]}") — follow the rule, track work in a ticket, or record a real exception as an ADR`);
+  }
+}
+
 // ================================================================ helpers
 
 function runDiffRules(mergeBase) {
@@ -345,7 +439,11 @@ function checkLine(file, line, text) {
   const isCode = /\.(m?[jt]sx?|cjs)$/.test(file);
   const isTest = /(\.|\/)(spec|test|e2e-spec)\.[jt]sx?$|(^|\/)(__tests__|test|tests|e2e)\//.test(file);
   const isTooling = /(^|\/)(scripts|tools)\/|\.config\.(m?[jt]s|cjs)$|(^|\/)\.husky\//.test(file);
-  const allowed = (tag) => text.includes(`iv-allow ${tag}`);
+  // A line may break a rule only when it references an accepted ADR (e.g. "-- ADR-007").
+  const adr = adrRefs(at, text);
+  const allowed = () => adr.valid;
+
+  checkComments(file, at, text, adr, isCode, isTest);
 
   // Secrets — any file type
   const secretPatterns = [
@@ -360,43 +458,43 @@ function checkLine(file, line, text) {
       'hard-coded credential',
     ],
   ];
-  if (!allowed('secret') && !/\.(example|sample|template)$/.test(file)) {
+  if (!/\.(example|sample|template)$/.test(file)) { // secrets: no exception, not even with an ADR
     for (const [re, label] of secretPatterns) {
       if (re.test(text)) fail('C-SEC-01', `${at}: looks like a ${label} — move it to env`);
     }
   }
 
-  if (ds && !isTest && !allowed('ds')) checkDesignSystemLine(file, at, text);
+  if (ds && !isTest && !allowed()) checkDesignSystemLine(file, at, text);
 
   if (!isCode) return;
 
-  if (!isTest && !isTooling && !allowed('console') && /\bconsole\.(log|debug)\s*\(/.test(text)) {
+  if (!isTest && !isTooling && !allowed() && /\bconsole\.(log|debug)\s*\(/.test(text)) {
     fail('C-MNT-04', `${at}: console.log in production code — use the logger or remove it`);
   }
 
   const store = text.match(/\b(local|session)Storage\.setItem\(\s*["'`][^"'`]*(token|jwt|session|auth)/i);
-  if (store && !allowed('storage')) {
+  if (store && !allowed()) {
     fail('F-SEC-01', `${at}: token stored in ${store[1]}Storage — use an httpOnly cookie`);
   }
 
   const pub = text.match(/\bNEXT_PUBLIC_[A-Z0-9_]*(SECRET|PASSWORD|PRIVATE|DATABASE_URL)[A-Z0-9_]*/);
-  if (pub && !allowed('public-env')) {
+  if (pub && !allowed()) {
     fail('F-SEC-04', `${at}: ${pub[0]} would be bundled to the browser — keep it server-only`);
   }
 
-  if (!isTest && /(:\s*any\b|\bas any\b|<any>|@ts-ignore)/.test(text) && !/\/\/|\/\*/.test(text.replace(/["'`].*?["'`]/g, ''))) {
-    warn('C-MNT-03', `${at}: any / @ts-ignore without a comment explaining why`);
+  if (!isTest && !allowed() && /(:\s*any\b|\bas any\b|<any>|\bany\[\])/.test(stripStrings(text))) {
+    fail('C-MNT-03', `${at}: \`any\` — use \`unknown\` and narrow, or a real type (exceptions only via an accepted ADR)`);
   }
 
-  if (/dangerouslySetInnerHTML/.test(text) && !allowed('html')) {
-    warn('F-SEC-08', `${at}: dangerouslySetInnerHTML — sanitize and add "// iv-allow html: <reason>"`);
+  if (/dangerouslySetInnerHTML/.test(text) && !allowed()) {
+    warn('F-SEC-08', `${at}: dangerouslySetInnerHTML — sanitize (DOMPurify); if it must stay, reference an accepted ADR on this line`);
   }
 
   if (/synchronize\s*:\s*true/.test(text)) {
     warn('B-REL-09', `${at}: TypeORM synchronize: true — use migrations outside local`);
   }
 
-  if (/\$(queryRawUnsafe|executeRawUnsafe)\s*\(/.test(text) && !allowed('raw-sql')) {
+  if (/\$(queryRawUnsafe|executeRawUnsafe)\s*\(/.test(text) && !allowed()) {
     fail('B-SEC-03', `${at}: unsafe raw SQL — use $queryRaw\`\` with parameters`);
   }
 }

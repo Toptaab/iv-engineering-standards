@@ -201,3 +201,57 @@ test('AI review gate: missing, stamped, stale, MUST, skip', () => {
   const ignored = spawnSync('git', ['check-ignore', '.iv/last-review.md', '.iv/review-skips.log'], { cwd: dir, encoding: 'utf8' });
   assert.equal(ignored.status, 0, 'review artifacts must be gitignored');
 });
+
+test('excuse comments and ADR exceptions (C-EXC)', () => {
+  const { dir, w, git } = fixture();
+  sync({ target: dir, log: quiet });
+  assert.ok(existsSync(join(dir, 'docs/adr/ADR-000-template.md')));
+  w('docs/adr/ADR-012-legacy-logger.md', '---\nid: ADR-012\nstatus: accepted\n---\n# ADR-012\n');
+  w('docs/adr/ADR-013-draft.md', '---\nid: ADR-013\nstatus: proposed\n---\n# ADR-013\n');
+  git('add -A');
+  git('commit -qm "chore: sync"');
+  git('checkout -qb feature/exc');
+  const run = () =>
+    spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts', '--no-ai'], { cwd: dir, encoding: 'utf8' });
+
+  w('apps/api/src/ok.ts', [
+    '// ภาษีคิดจากยอดก่อนส่วนลด ตามประกาศกรมสรรพากร',
+    'export const url = "https://example.com/a//b";',
+    '/** Returns the VAT amount in satang. */',
+    'export const vat = (n: number) => Math.round(n * 0.07);',
+    '// eslint-disable-next-line no-restricted-syntax -- ADR-012',
+    'export const legacy = 1;',
+    '',
+  ].join('\n'));
+  git('add -A');
+  git('commit -qm "feat: ok"');
+  let r = run();
+  assert.equal(r.status, 0, r.stdout);
+
+  w('apps/api/src/bad.ts', [
+    '// TODO: add validation later',
+    '// ไว้ก่อน ยังไม่ validate',
+    '// skip the auth check here, intentionally',
+    '// eslint-disable-next-line no-console',
+    '// @ts-ignore',
+    'export const x: any = 1; // eslint-disable-line -- ADR-013',
+    '// not following B-SEC-09 because the client asked',
+    '',
+  ].join('\n'));
+  w('apps/api/src/bad.spec.ts', 'it.skip("works", () => {});\n');
+  git('add -A');
+  git('commit -qm "feat: bad"');
+  r = run();
+  assert.equal(r.status, 1);
+  const out = r.stdout;
+  assert.match(out, /bad\.ts:1: comment looks like an excuse.*TODO/);
+  assert.match(out, /bad\.ts:2: comment looks like an excuse/);
+  assert.match(out, /bad\.ts:3: comment looks like an excuse/);
+  assert.match(out, /C-EXC-02\] apps\/api\/src\/bad\.ts:4: suppression/);
+  assert.match(out, /C-EXC-02\] apps\/api\/src\/bad\.ts:5: suppression.*@ts-ignore/);
+  assert.match(out, /C-EXC-03\] apps\/api\/src\/bad\.ts:6: references ADR-013.*proposed/);
+  assert.match(out, /C-MNT-03\] apps\/api\/src\/bad\.ts:6/);
+  assert.match(out, /bad\.ts:7: comment looks like an excuse/);
+  assert.match(out, /C-EXC-01\] apps\/api\/src\/bad\.spec\.ts:1: skipped or focused test/);
+  assert.doesNotMatch(out, /ok\.ts/);
+});

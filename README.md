@@ -99,7 +99,7 @@ npx --yes github:Toptaab/iv-engineering-standards check
 | `<button>` `<input>` `<select>` `<textarea>` `<dialog>` ดิบนอก primitive | F-DS-08 | fail |
 | เพิ่ม UI library ตัวที่สอง (MUI, antd, Chakra, Mantine …) | F-DS-03 | fail |
 | ไฟล์ component ใหม่ / primitive ใหม่ที่ยังไม่ลงรายการ | F-DS-10, F-DS-02 | warn |
-| `any` / `@ts-ignore` ไม่มี comment, `dangerouslySetInnerHTML`, `synchronize: true` | C-MNT-03, F-SEC-08, B-REL-09 | warn |
+| `dangerouslySetInnerHTML`, `synchronize: true` | F-SEC-08, B-REL-09 | warn |
 
 ### AI review gate (บังคับรีวิวก่อน push)
 
@@ -120,7 +120,24 @@ npx --yes github:Toptaab/iv-engineering-standards check
 - ปิดทั้ง gate ระดับโปรเจกต์: `"review": { "required": false }` (ต้องมี ADR)
 
 รันเองได้ด้วย `npm run iv:check` (เพิ่ม `-- --no-scripts` เพื่อตรวจเฉพาะ diff, `-- --no-ai` เพื่อข้าม AI gate ตอนลองเอง)
-ถ้าจำเป็นต้องยกเว้นบรรทัดไหน ใส่ comment `// iv-allow <console|secret|storage|public-env|html|raw-sql|ds>: เหตุผล` ในบรรทัดนั้น แล้วอธิบายใน PR
+ไม่มี escape hatch ด้วย comment: บรรทัดที่ต้องผิดกฎจริงต้องอ้าง ADR ที่ `accepted` แล้ว เช่น `// eslint-disable-next-line no-console -- ADR-012` (ดูหัวข้อถัดไป) ข้อมูลลับไม่มีข้อยกเว้น
+
+### Comment แก้ตัว และ ADR (C-EXC)
+
+AI ชอบเขียน comment อธิบายว่าทำไมไม่ทำตามกฎ ("ไว้ก่อน", "for now", "intentionally skip …", `TODO`, `eslint-disable`) มาตรฐานนี้ห้ามทั้งหมด ข้อยกเว้นจริงต้องเป็น ADR ที่คนอนุมัติ
+
+| ตรวจใน pre-push | Rule | ผล |
+|---|---|---|
+| comment แก้ตัว / ผัดผ่อน (ไทย + อังกฤษ), `TODO` `FIXME` `HACK`, อ้างรหัสกฎใน comment | C-EXC-01 | fail |
+| `it.skip` `xit` `describe.skip` `.only` `test.todo` | C-EXC-01 | fail |
+| `eslint-disable*` `@ts-ignore` `@ts-expect-error` `@ts-nocheck` coverage-ignore `biome-ignore` `NOSONAR` ที่ไม่อ้าง ADR | C-EXC-02 | fail |
+| อ้าง `ADR-NNN` ที่ไม่มีไฟล์ หรือสถานะไม่ใช่ `accepted` | C-EXC-03 | fail |
+| `any` / `as any` | C-MNT-03 | fail |
+
+- comment อธิบาย business logic / algorithm, JSDoc, license header, `prettier-ignore` ใช้ได้ตามปกติ
+- ADR อยู่ที่ `docs/adr/ADR-NNN-<ชื่อ>.md` (sync สร้าง `README.md` + `ADR-000-template.md` ให้; เปลี่ยน path ได้ด้วย `adrDir` ใน config)
+- AI ร่าง ADR เป็น `proposed` ได้ แต่ห้ามตั้ง `accepted` เอง iv-review จะยกทุก ADR ที่ถูกตั้ง `accepted` ใน diff ขึ้นมาให้คนยืนยัน
+- iv-review ตรวจ comment แก้ตัวที่ regex จับไม่ได้ด้วย (สำนวนอื่น ๆ ทุกภาษา)
 
 กฎที่ต้องใช้วิจารณญาณ (IDOR, N+1, error format ฯลฯ) ไม่อยู่ใน hook ให้ AI review (`iv-review`) และคน review ตรวจ
 

@@ -21,7 +21,8 @@ PR ที่ไม่มีส่วนนี้ หรือยังมี MUS
 <!-- ทุก component ที่สร้างใหม่: ชื่อ, ชั้น (primitive / shared / feature), ค้นของเดิมแล้วเจออะไร, ทำไมใช้ / เพิ่ม variant ของเดิมไม่ได้ หรือ "ไม่มี" (F-DS-07, F-DS-10) -->
 
 ## ข้อยกเว้น (SHOULD ที่ไม่ได้ทำ / MUST ที่มี ADR)
-<!-- Rule ID + เหตุผล หรือ "ไม่มี" -->
+<!-- SHOULD: Rule ID + เหตุผล · MUST: Rule ID + เลข ADR ที่ accepted แล้ว (เช่น B-SEC-06 → ADR-012) · หรือ "ไม่มี"
+ห้ามเขียนเหตุผลไว้ใน comment ในโค้ด (C-EXC-01) -->
 
 ## Checklist
 - [ ] ผ่าน pre-push (lint, typecheck, test, rule checks) ใน local
@@ -33,6 +34,7 @@ PR ที่ไม่มีส่วนนี้ หรือยังมี MUS
 - [ ] Error ใช้ format มาตรฐาน + error code (B-REL-03 / F-REL-04)
 - [ ] List มี pagination, ไม่มี N+1 (B-DB-01, B-DB-02)
 - [ ] Migration มีแผน rollback (B-REL-10)
+- [ ] ไม่มี comment แก้ตัว / TODO / eslint-disable / ts-ignore / skip test; ข้อยกเว้นอ้าง ADR ที่ accepted (C-EXC-01..03)
 - [ ] ทุก action ที่เปลี่ยนข้อมูลมี confirm dialog 1 ชั้น บอก action + เป้าหมายชัด (F-REL-07)
 - [ ] UI ใช้ primitive / shared + design token ไม่ hard-code สีหรือขนาด ไม่ craft component ซ้ำ (F-DS-04, F-DS-07, F-DS-08)
 - [ ] อัปเดต Swagger / README / .env.example ถ้าเกี่ยว (B-DOC-01, C-DOC-02)

@@ -22,7 +22,7 @@ applies_to: Next.js (App Router)
 - `F-SEC-07` **SHOULD** validate env ทั้งฝั่ง server และ client ตอน build/start (zod / `@t3-oss/env-nextjs`)
 
 ### 1.3 XSS & input
-- `F-SEC-08` **MUST** ห้าม `dangerouslySetInnerHTML` กับข้อมูลที่ผู้ใช้ป้อนได้ ถ้าจำเป็นต้อง sanitize (DOMPurify) และ comment เหตุผล
+- `F-SEC-08` **MUST** ห้าม `dangerouslySetInnerHTML` กับข้อมูลที่ผู้ใช้ป้อนได้ ถ้าจำเป็นต้อง sanitize (DOMPurify) และมี ADR (`C-EXC-03`)
 - `F-SEC-09` **MUST** Server Action และ Route Handler validate input ด้วย zod ทุกตัว (ฟอร์มฝั่ง client validate เพื่อ UX เท่านั้น ไม่ใช่ security)
 - `F-SEC-10` **MUST** ห้ามใช้ค่า URL จาก query string ไป redirect ตรง ๆ (open redirect) ให้ตรวจว่าเป็น path ภายใน
 - `F-SEC-11` **SHOULD** ตั้ง security headers ใน `next.config` (`Content-Security-Policy`, `X-Frame-Options` / `frame-ancestors`, `Referrer-Policy`, `X-Content-Type-Options`)
