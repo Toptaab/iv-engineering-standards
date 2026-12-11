@@ -102,3 +102,50 @@ test('pre-push check fails on MUST violations and passes on clean diffs', () => 
   assert.match(r.stdout, /C-SEC-01.*\.env/);
   assert.match(r.stdout, /F-SEC-01/);
 });
+
+test('design-system rules: tokens, raw elements, UI libraries, new components', () => {
+  const { dir, w, git } = fixture();
+  const { config } = sync({ target: dir, log: quiet });
+  assert.ok(config.designSystem.primitives.includes('apps/web/components/ui/'));
+  assert.match(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), /apps\/web\/components\/ui\//);
+  w('apps/web/components/ui/button.tsx', 'export const Button = (p) => <button className="bg-primary px-4" {...p} />;\n');
+  w('apps/web/app/globals.css', ':root { --primary: #1a73e8; }\n');
+  git('add -A');
+  git('commit -qm "chore: base"');
+  git('checkout -qb feature/ds');
+
+  const run = () => spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts'], { cwd: dir, encoding: 'utf8' });
+
+  // Clean: uses primitive + tokens, token file may hold hex.
+  w('apps/web/features/order/components/order-actions.tsx', 'import { Button } from "@/components/ui/button";\nexport const A = () => <Button className="bg-primary p-4">ok</Button>;\n');
+  w('apps/web/app/globals.css', ':root { --primary: #1a73e8; --muted: #f5f5f5; }\n');
+  git('add -A');
+  git('commit -qm "feat: clean ui"');
+  let r = run();
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /F-DS-10.*order-actions\.tsx/);
+
+  w('apps/web/features/order/components/bad.tsx', [
+    'export const Bad = () => (',
+    '  <div className="bg-[#ff0000] p-[13px]" style={{ color: "red" }}>',
+    '    <button onClick={() => {}}>x</button>',
+    '    <span className="text-primary" data-c="#abc">y</span>',
+    '  </div>',
+    ');',
+    '',
+  ].join('\n'));
+  const pkg = JSON.parse(readFileSync(join(dir, 'apps/web/package.json'), 'utf8'));
+  pkg.dependencies['@mui/material'] = '^7.0.0';
+  w('apps/web/package.json', JSON.stringify(pkg, null, 2));
+  git('add -A');
+  git('commit -qm "feat: bad ui"');
+  r = run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.equal(r.stderr, '');
+  assert.match(r.stdout, /F-DS-04.*Tailwind arbitrary value bg-\[#ff0000\]/);
+  assert.match(r.stdout, /F-DS-04.*inline style/);
+  assert.match(r.stdout, /F-DS-04.*hex color/);
+  assert.match(r.stdout, /F-DS-08.*raw <button>/);
+  assert.match(r.stdout, /F-DS-03.*@mui\/material/);
+  assert.doesNotMatch(r.stdout, /globals\.css.*F-DS|F-DS.*globals\.css/);
+});

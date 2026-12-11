@@ -79,13 +79,53 @@ applies_to: Next.js (App Router)
 
 ---
 
-## 5. Maintainability
+## 5. Design System
 
-### 5.1 Structure
+ทุกโครงการที่มี UI ต้องมี design system ของตัวเอง 4 ชั้น และ UI ทุกจอต้องประกอบจากชั้นเหล่านี้ ไม่ craft component ใหม่เองโดยไม่จำเป็น
+ใช้ของที่มีในโค้ดล้วน (CSS variables, Tailwind theme, component ใน repo) ไม่บังคับ service เพิ่ม
+
+| ชั้น | อยู่ที่ (ค่าเริ่มต้น) | คืออะไร |
+|---|---|---|
+| Design token | `app/globals.css`, `styles/tokens.css`, `tailwind.config.*` | สี, typography, spacing, radius, shadow, z-index, breakpoint, motion เป็น CSS variable / theme key |
+| Primitive component | `components/ui/` | Button, Input, Select, Checkbox, Dialog, Tooltip, Badge, Card … ไม่มี business logic (เช่น shadcn/ui ที่ปรับ token แล้ว) |
+| Shared component | `components/shared/` | ประกอบจาก primitive ใช้ข้าม feature เช่น DataTable, PageHeader, FormField, EmptyState, ConfirmDialog |
+| Feature component | `features/<name>/components/` | เฉพาะ feature ประกอบจาก primitive + shared เท่านั้น |
+
+path จริงของแต่ละโครงการกำหนดใน `.iv/config.json` → `designSystem`
+
+### 5.1 ต้องมี
+- `F-DS-01` **MUST** ทุกโครงการมี design token, primitive component และ shared component ตั้งแต่ sprint แรก ก่อนเริ่มทำหน้าจอ feature
+- `F-DS-02` **MUST** มีรายการ component ที่มีอยู่ (`components/ui/README.md` หรือ Storybook / หน้า `/design` ที่ปิดใน production) บอกชื่อ, variant, ใช้เมื่อไหร่ อัปเดตทุกครั้งที่เพิ่ม primitive / shared
+- `F-DS-03` **MUST** UI library หลักมีชุดเดียว ห้ามผสม (เช่น shadcn + MUI + antd) ถ้าจำเป็นต้องมี ADR
+
+### 5.2 Token
+- `F-DS-04` **MUST** ค่าสี, spacing, radius, shadow, font-size, font-family มาจาก token เท่านั้น ห้าม hard-code (`#1a73e8`, `rgb(...)`, `style={{ padding: 13 }}`) และห้าม Tailwind arbitrary value (`bg-[#1a73e8]`, `p-[13px]`, `text-[15px]`) นอกไฟล์ token
+- `F-DS-05` **MUST** สีใช้ชื่อตามความหมาย (`primary`, `destructive`, `muted-foreground`) ไม่ใช่ชื่อสีดิบ (`blue-500`) ในโค้ด feature เพื่อเปลี่ยน theme / brand ได้ที่จุดเดียว
+- `F-DS-06` **SHOULD** รองรับ dark mode หรือ multi-brand ได้ด้วยการสลับ token อย่างเดียว
+
+### 5.3 ใช้ของที่มีก่อน (ห้าม craft เอง)
+- `F-DS-07` **MUST** ก่อนสร้าง component ใหม่ ต้องค้นใน primitive และ shared ก่อน ถ้ามีตัวที่ใช้ได้ หรือทำได้ด้วย variant / prop / composition ให้ใช้ตัวเดิม
+- `F-DS-08` **MUST** โค้ด feature / page ห้ามใช้ element ฟอร์มและ interactive ดิบ (`<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>`) ให้ใช้ primitive แทน element ดิบใช้ได้เฉพาะใน `components/ui/`
+- `F-DS-09` **MUST** ห้าม copy primitive ไปแก้ใน feature (fork) ถ้าต้องการหน้าตาใหม่ ให้เพิ่ม variant ใน primitive ตัวเดิม
+- `F-DS-10` **MUST** component ใหม่ทุกตัวต้องระบุใน PR ส่วน "Component ใหม่" ว่าทำไมใช้ของเดิมไม่ได้
+- `F-DS-11` **SHOULD** component ใน feature ที่ถูกใช้ ≥ 2 feature ให้ย้ายขึ้น shared
+
+### 5.4 เพิ่ม primitive / shared
+- `F-DS-12` **MUST** primitive / shared ใหม่ใช้ token ล้วน, มี variant ผ่าน `cva` (หรือแบบเดียวกันทั้งโปรเจกต์), รองรับ `className` + `ref`, ผ่านข้อ a11y ใน §4 และเพิ่มในรายการ `F-DS-02`
+- `F-DS-13` **SHOULD** แยก PR เพิ่ม / แก้ design system ออกจาก PR feature และให้ Tech Lead หรือ owner ของ design system review
+- `F-DS-14` **SHOULD** ไอคอนใช้ library เดียว (เช่น `lucide-react`) ผ่าน wrapper หรือขนาดจาก token
+
+---
+
+## 6. Maintainability
+
+### 6.1 Structure
 ```
 app/            # route, layout, loading/error/not-found
-components/     # UI ที่ใช้ซ้ำ ไม่มี business logic
-features/<name>/ # component + hook + schema ราย feature
+components/ui/      # primitive (design system)
+components/shared/  # shared component (design system)
+features/<name>/    # component + hook + schema ราย feature
+styles/tokens.css   # design token (หรือใน app/globals.css)
 lib/api/        # API client layer เดียว
 lib/            # util, env, auth helper
 ```
@@ -94,7 +134,7 @@ lib/            # util, env, auth helper
 - `F-MNT-03` **SHOULD** component หนึ่งไฟล์ไม่เกิน ~250 บรรทัด ถ้าเกินให้แตก
 - `F-MNT-04` **SHOULD** แสดงวันเวลาผ่าน helper กลางที่แปลงเป็น Asia/Bangkok (`C-DATA-04`)
 
-### 5.2 Testing
+### 6.2 Testing
 | ระดับ | เป้า |
 |---|---|
 | Logic (hook, util, schema, server action) | **MUST** มี unit test (`F-TEST-01`) |

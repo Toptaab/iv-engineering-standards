@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-draft.2 — 2026-12-11
+- เพิ่ม `nfr/frontend.md` §5 Design System (`F-DS-01`…`F-DS-14`): ทุกโครงการต้องมี design token, primitive (`components/ui/`), shared (`components/shared/`) และรายการ component; ห้าม craft component ใหม่ถ้าของเดิมใช้ได้
+- `.iv/config.json` มี `designSystem` (tokens / primitives / shared) ตรวจหาค่าเริ่มต้นให้อัตโนมัติ
+- pre-push: fail เมื่อ hard-code สี / Tailwind arbitrary value / inline style นอกไฟล์ token, ใช้ `<button>`/`<input>` ดิบนอก primitive, เพิ่ม UI library ตัวที่สอง; warn ทุก component ไฟล์ใหม่ และเมื่อ primitive ใหม่ไม่ได้ลงรายการ
+- iv-review ตรวจ design system ทุกครั้ง + ตาราง "Component ใหม่"; AGENTS.md สั่ง AI ให้ค้นของเดิมก่อนสร้าง; PR template มีส่วน "Component ใหม่"
+- pre-push ใช้ `process.exitCode` แทน `process.exit` กัน output ขาดบน macOS
+
 ## 1.0.0-draft.1 — 2026-12-11
 - แยก NFR draft เป็น `nfr/common.md`, `nfr/backend.md`, `nfr/frontend.md` พร้อมรหัสกฎ (`C-`, `B-`, `F-`)
 - ขยาย frontend: CWV budget, bundle/image size, error/loading/not-found, a11y พื้นฐาน, ห้ามเก็บ token ใน localStorage, `NEXT_PUBLIC_` leakage, Server Action validation

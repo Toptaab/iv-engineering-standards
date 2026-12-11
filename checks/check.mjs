@@ -23,6 +23,13 @@ const config = readJson('.iv/config.json') ?? {};
 const base = opt('--base') ?? config.baseBranch ?? 'main';
 const maxDiffLines = config.maxDiffLines ?? 400;
 const pkg = readJson('package.json') ?? {};
+const ds = config.stacks?.includes('frontend') && config.designSystem
+  ? {
+      tokens: [].concat(config.designSystem.tokens ?? []),
+      primitives: [].concat(config.designSystem.primitives ?? []),
+      shared: [].concat(config.designSystem.shared ?? []),
+    }
+  : null;
 
 const failures = [];
 const warnings = [];
@@ -71,9 +78,10 @@ for (const w of warnings) console.log(`⚠️  ${w}`);
 for (const f of failures) console.log(`❌ ${f}`);
 if (failures.length) {
   console.log(`\n✖ iv-standards: ${failures.length} MUST failure(s). Fix them, then push again.`);
-  process.exit(1);
+  process.exitCode = 1; // not process.exit(): lets piped stdout flush on macOS
+} else {
+  console.log(`\n✔ iv-standards: passed${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`);
 }
-console.log(`\n✔ iv-standards: passed${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`);
 
 // ================================================================ helpers
 
@@ -112,7 +120,23 @@ function runDiffRules(mergeBase) {
     warn('C-GIT-05', `diff is ${total} lines (> ${maxDiffLines}) — split the PR or explain why in the PR description`);
   }
 
-  // 2c. line rules on added lines
+  // 2c. design system: new component files and inventory (F-DS-02, F-DS-10)
+  if (ds) {
+    const addedFiles = sh(`git diff --name-only --diff-filter=A ${mergeBase} HEAD`).split('\n').filter(Boolean);
+    const routeFile = /(^|\/)(page|layout|loading|error|global-error|not-found|template|default|route|middleware)\.[jt]sx?$/;
+    const newComponents = addedFiles.filter(
+      (f) => /\.[jt]sx$/.test(f) && !ignored(f) && !routeFile.test(f) && !/\.(test|spec|stories)\.[jt]sx$/.test(f),
+    );
+    const newDs = newComponents.filter((f) => inDir(f, ds.primitives) || inDir(f, ds.shared));
+    for (const f of newComponents) {
+      warn('F-DS-10', `${f}: new component — confirm nothing in ${[...ds.primitives, ...ds.shared].join(', ')} fits, and explain in the PR "Component ใหม่" section`);
+    }
+    if (newDs.length && !changed.some((f) => /(^|\/)components\/ui\/README\.md$|\.stories\.[jt]sx$/.test(f))) {
+      warn('F-DS-02', `new design-system component(s) ${newDs.join(', ')} — add them to the component inventory (components/ui/README.md or Storybook)`);
+    }
+  }
+
+  // 2d. line rules on added lines
   const diff = sh(`git diff --unified=0 --no-color --diff-filter=ACMR ${mergeBase} HEAD`);
   let file = null;
   let lineNo = 0;
@@ -160,6 +184,8 @@ function checkLine(file, line, text) {
     }
   }
 
+  if (ds && !isTest && !allowed('ds')) checkDesignSystemLine(file, at, text);
+
   if (!isCode) return;
 
   if (!isTest && !isTooling && !allowed('console') && /\bconsole\.(log|debug)\s*\(/.test(text)) {
@@ -191,6 +217,52 @@ function checkLine(file, line, text) {
   if (/\$(queryRawUnsafe|executeRawUnsafe)\s*\(/.test(text) && !allowed('raw-sql')) {
     fail('B-SEC-03', `${at}: unsafe raw SQL — use $queryRaw\`\` with parameters`);
   }
+}
+
+function uiLibs() {
+  return /"(@mui\/[\w-]+|antd|@chakra-ui\/[\w-]+|@mantine\/[\w-]+|react-bootstrap|bootstrap|semantic-ui-react|primereact|@nextui-org\/[\w-]+|@heroui\/[\w-]+|flowbite-react|@ant-design\/[\w-]+|daisyui)"\s*:/;
+}
+
+function checkDesignSystemLine(file, at, text) {
+  const isUi = /\.(jsx|tsx|css|scss|sass|less)$/.test(file);
+  const isTokenFile = inDir(file, ds.tokens);
+  const isPrimitive = inDir(file, ds.primitives);
+
+  // F-DS-03: a second UI library
+  if (/(^|\/)package\.json$/.test(file)) {
+    const lib = text.match(uiLibs());
+    if (lib) fail('F-DS-03', `${at}: adds UI library ${lib[1]} — the project must use one UI library (ADR needed)`);
+    return;
+  }
+  if (!isUi || isTokenFile) return;
+
+  // F-DS-04: hard-coded design values outside token files
+  const code = text.replace(/\/\/.*$|\/\*.*?\*\//g, '');
+  const isStyle = /\.(css|scss|sass|less)$/.test(file);
+  const hex = /(?:^|[\s:'"`(\[,])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\w-])/;
+  if (hex.test(code) && (isStyle || !/\b(href|id|to)=/.test(code))) {
+    fail('F-DS-04', `${at}: hard-coded hex color — use a design token (e.g. bg-primary, var(--primary))`);
+  }
+  if (/\b(rgba?|hsla?|oklch)\(\s*\d/.test(code)) {
+    fail('F-DS-04', `${at}: hard-coded color function — use a design token`);
+  }
+  const arb = code.match(/\b(bg|text|border(?:-[trblxy])?|ring|outline|fill|stroke|from|via|to|shadow|p[xytrbl]?|m[xytrbl]?|gap(?:-[xy])?|space-[xy]|rounded(?:-[a-z]+)?|leading|tracking|font)-\[[^\]]+\]/);
+  if (arb) {
+    fail('F-DS-04', `${at}: Tailwind arbitrary value ${arb[0]} — use a token / theme key`);
+  }
+  if (/style=\{\{[^}]*\b(color|background(?:Color)?|padding\w*|margin\w*|fontSize|fontFamily|borderRadius|boxShadow|gap)\s*:\s*['"`\d]/.test(code)) {
+    fail('F-DS-04', `${at}: inline style with a literal design value — use a token or primitive variant`);
+  }
+
+  // F-DS-08: raw interactive elements outside primitives
+  if (!isPrimitive && /\.[jt]sx$/.test(file)) {
+    const raw = code.match(/<(button|input|select|textarea|dialog)\b/);
+    if (raw) fail('F-DS-08', `${at}: raw <${raw[1]}> — use the primitive from ${ds.primitives.join(' / ')}`);
+  }
+}
+
+function inDir(file, dirs) {
+  return dirs.some((d) => (d.endsWith('/') ? file.startsWith(d) : file === d || file.startsWith(`${d}/`) || file.startsWith(d)));
 }
 
 function resolveBase(b) {

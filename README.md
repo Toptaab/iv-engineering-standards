@@ -67,12 +67,18 @@ npx --yes github:<github-user>/iv-engineering-standards check
   "maxDiffLines": 400,
   "paths": { "backend": ["apps/api/**/*.ts"], "frontend": ["apps/web/**/*.{ts,tsx}"] },
   "checks": { "typecheck": "npm run typecheck -ws" },
-  "ignore": ["^apps/api/src/generated/"]
+  "ignore": ["^apps/api/src/generated/"],
+  "designSystem": {
+    "tokens": ["apps/web/app/globals.css", "apps/web/styles/", "apps/web/tailwind.config"],
+    "primitives": ["apps/web/components/ui/", "packages/ui/"],
+    "shared": ["apps/web/components/shared/"]
+  }
 }
 ```
 
 - `paths` ใช้ทั้ง glob ของ Cursor/Copilot/Kiro และให้ AI review รู้ว่าไฟล์ไหนเป็น stack ไหน
 - `checks.<lint|typecheck|test>` override คำสั่ง (ค่าเริ่มต้นคือ `npm run <name>` ถ้ามี script นั้น) ใส่ `false` เพื่อปิด
+- `designSystem` path (prefix) ของ token, primitive, shared ใช้ทั้ง pre-push และ AI review ถ้าโปรเจกต์วางไฟล์ต่างจากค่าเริ่มต้นให้แก้ตรงนี้
 - `ignore` เป็น regex ของ path ที่ไม่ต้องตรวจใน diff rules
 
 ## Pre-push check
@@ -89,10 +95,14 @@ npx --yes github:<github-user>/iv-engineering-standards check
 | `NEXT_PUBLIC_*SECRET*/PASSWORD/PRIVATE/DATABASE_URL` | F-SEC-04 | fail |
 | `$queryRawUnsafe` / `$executeRawUnsafe` | B-SEC-03 | fail |
 | diff เกิน `maxDiffLines` | C-GIT-05 | warn |
+| hard-code สี (hex / rgb / hsl), Tailwind arbitrary (`p-[13px]`, `bg-[#f00]`), inline style ค่าดิบ นอกไฟล์ token | F-DS-04 | fail |
+| `<button>` `<input>` `<select>` `<textarea>` `<dialog>` ดิบนอก primitive | F-DS-08 | fail |
+| เพิ่ม UI library ตัวที่สอง (MUI, antd, Chakra, Mantine …) | F-DS-03 | fail |
+| ไฟล์ component ใหม่ / primitive ใหม่ที่ยังไม่ลงรายการ | F-DS-10, F-DS-02 | warn |
 | `any` / `@ts-ignore` ไม่มี comment, `dangerouslySetInnerHTML`, `synchronize: true` | C-MNT-03, F-SEC-08, B-REL-09 | warn |
 
 รันเองได้ด้วย `npm run iv:check` (เพิ่ม `-- --no-scripts` เพื่อตรวจเฉพาะ diff)
-ถ้าจำเป็นต้องยกเว้นบรรทัดไหน ใส่ comment `// iv-allow <console|secret|storage|public-env|html|raw-sql>: เหตุผล` ในบรรทัดนั้น แล้วอธิบายใน PR
+ถ้าจำเป็นต้องยกเว้นบรรทัดไหน ใส่ comment `// iv-allow <console|secret|storage|public-env|html|raw-sql|ds>: เหตุผล` ในบรรทัดนั้น แล้วอธิบายใน PR
 
 กฎที่ต้องใช้วิจารณญาณ (IDOR, N+1, error format ฯลฯ) ไม่อยู่ใน hook ให้ AI review (`iv-review`) และคน review ตรวจ
 
