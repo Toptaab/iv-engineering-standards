@@ -1,0 +1,23 @@
+{
+  "name": "iv-engineering-standards",
+  "version": "1.0.0-draft.1",
+  "description": "Inter Vision Engineering & NFR Standard, plus a CLI that syncs it into project repos for Claude Code, Cursor, Copilot, Kiro and Codex.",
+  "type": "module",
+  "bin": {
+    "iv-standards": "bin/iv-standards.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "nfr",
+    "prompts",
+    "templates",
+    "checks"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}

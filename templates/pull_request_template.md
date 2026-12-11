@@ -1,0 +1,32 @@
+## สรุปการเปลี่ยนแปลง
+<!-- ทำอะไร เพราะอะไร ลิงก์ ticket -->
+
+## วิธีทดสอบ
+<!-- ขั้นตอนที่ reviewer ทำซ้ำได้ -->
+
+## AI review summary
+<!--
+รัน iv-review ก่อนเปิด PR แล้ววางผลทั้งก้อนที่นี่
+- Claude Code: /iv-review
+- Cursor: /iv-review
+- Copilot (VS Code): /iv-review
+- Kiro: พิมพ์ #iv-review ในแชท
+- Codex: $iv-review หรือ "run iv-review"
+PR ที่ไม่มีส่วนนี้ หรือยังมี MUST ค้าง จะไม่ถูก review
+-->
+
+## ข้อยกเว้น (SHOULD ที่ไม่ได้ทำ / MUST ที่มี ADR)
+<!-- Rule ID + เหตุผล หรือ "ไม่มี" -->
+
+## Checklist
+- [ ] ผ่าน pre-push (lint, typecheck, test, rule checks) ใน local
+- [ ] รัน iv-review แล้ว ไม่มี MUST ค้าง
+- [ ] มี / แก้ test สำหรับ logic ที่เปลี่ยน (C-TEST-01)
+- [ ] Input ใหม่ทุกตัว validate (B-SEC-01 / F-SEC-09)
+- [ ] Endpoint / Server Action ใหม่ตรวจสิทธิ์ + ownership (B-SEC-08, B-SEC-09, F-SEC-02)
+- [ ] ไม่มี secret, ไม่มี console.log, ไม่ log ข้อมูลส่วนบุคคล (C-SEC-01, C-MNT-04, C-DATA-02)
+- [ ] Error ใช้ format มาตรฐาน + error code (B-REL-03 / F-REL-04)
+- [ ] List มี pagination, ไม่มี N+1 (B-DB-01, B-DB-02)
+- [ ] Migration มีแผน rollback (B-REL-10)
+- [ ] อัปเดต Swagger / README / .env.example ถ้าเกี่ยว (B-DOC-01, C-DOC-02)
+- [ ] PR ≤ 400 บรรทัด หรือระบุเหตุผล (C-GIT-05)

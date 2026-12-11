@@ -1,0 +1,117 @@
+# iv-engineering-standards
+
+มาตรฐาน Engineering & NFR กลางของ Inter Vision สำหรับงาน NestJS + Next.js + TypeScript
+พร้อม CLI `iv-standards` ที่ติดตั้งมาตรฐานลงทุก repo ให้ AI tool ทุกตัวที่ทีมใช้ (Claude Code, Cursor, Copilot, Kiro, Codex) อ่านจากแหล่งเดียวกัน และมี pre-push hook ตรวจกฎที่ตรวจด้วยเครื่องได้
+
+## มีอะไรใน repo นี้
+
+| Path | คืออะไร |
+|---|---|
+| `nfr/common.md` | กฎที่ทุก repo ต้องทำ (`C-…`) |
+| `nfr/backend.md` | กฎ NestJS (`B-…`) |
+| `nfr/frontend.md` | กฎ Next.js App Router (`F-…`) |
+| `prompts/iv-review.md` | prompt สำหรับ AI review: diff กับ base branch แล้วรายงาน MUST / SHOULD ที่ไม่ผ่าน |
+| `templates/AGENTS.md` | ส่วนที่ถูกใส่ลง `AGENTS.md` ของโปรเจกต์ |
+| `templates/pull_request_template.md` | PR template ที่มีส่วน "AI review summary" |
+| `checks/check.mjs` | pre-push check (ไม่มี dependency) |
+| `bin/`, `lib/` | CLI `iv-standards` |
+
+หลักการ: ทุกข้อ MUST ทำได้ด้วย baseline stack (app server + DB 1 ตัว) ไม่บังคับเพิ่ม infra ดู `nfr/common.md` §0.2
+
+## ใช้กับโปรเจกต์
+
+รันที่ root ของ repo โปรเจกต์ (ต้องมี `package.json`):
+
+```bash
+npx --yes github:<github-user>/iv-engineering-standards sync
+```
+
+```bash
+npm install
+```
+
+ครั้งแรก CLI จะตรวจ `package.json` (รวม `apps/*`, `packages/*`, `services/*`) หา `@nestjs/core` / `next` แล้วสร้าง `.iv/config.json` ถ้าตรวจไม่เจอให้ระบุเอง: `--stack backend,frontend`
+
+### ไฟล์ที่ถูกสร้างในโปรเจกต์
+
+| Tool | ไฟล์ | สั่ง review |
+|---|---|---|
+| ทุกตัว | `.iv/standards/*.md` (สำเนามาตรฐาน), `.iv/config.json`, `AGENTS.md` (เฉพาะ block ที่มี marker) | – |
+| Claude Code | `CLAUDE.md` (`@AGENTS.md`), `.claude/commands/iv-review.md` | `/iv-review` |
+| Cursor | `.cursor/rules/iv-*.mdc` (common = always, backend/frontend ตาม glob), `.cursor/commands/iv-review.md` | `/iv-review` |
+| GitHub Copilot | `.github/copilot-instructions.md`, `.github/instructions/iv-*.instructions.md`, `.github/prompts/iv-review.prompt.md` | `/iv-review` (VS Code) |
+| Kiro | อ่าน `AGENTS.md` เอง + `.kiro/steering/iv-<stack>.md` (fileMatch), `.kiro/steering/iv-review.md` (manual) | พิมพ์ `#iv-review` ในแชท |
+| Codex | อ่าน `AGENTS.md` เอง + `.agents/skills/iv-review/SKILL.md` | `$iv-review` หรือ "run iv-review" |
+| Enforcement | `.husky/pre-push`, `.github/pull_request_template.md` (สร้างถ้ายังไม่มี), script `prepare: husky` + `iv:check`, `.env` ใน `.gitignore` | – |
+
+ไฟล์ที่ CLI เป็นเจ้าของจะถูกเขียนทับทุกครั้งที่ sync อย่าแก้มือ ส่วน `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md` แก้ได้ แต่ CLI จะแทนเฉพาะส่วนระหว่าง `<!-- iv-standards:start -->` กับ `<!-- iv-standards:end -->`
+
+### อัปเดตมาตรฐาน
+
+```bash
+npx --yes github:<github-user>/iv-engineering-standards sync
+```
+
+ตรวจว่าโปรเจกต์ใช้มาตรฐานเวอร์ชันล่าสุดไหม (exit 1 ถ้าไม่ตรง):
+
+```bash
+npx --yes github:<github-user>/iv-engineering-standards check
+```
+
+### `.iv/config.json`
+
+```json
+{
+  "stacks": ["backend", "frontend"],
+  "baseBranch": "main",
+  "maxDiffLines": 400,
+  "paths": { "backend": ["apps/api/**/*.ts"], "frontend": ["apps/web/**/*.{ts,tsx}"] },
+  "checks": { "typecheck": "npm run typecheck -ws" },
+  "ignore": ["^apps/api/src/generated/"]
+}
+```
+
+- `paths` ใช้ทั้ง glob ของ Cursor/Copilot/Kiro และให้ AI review รู้ว่าไฟล์ไหนเป็น stack ไหน
+- `checks.<lint|typecheck|test>` override คำสั่ง (ค่าเริ่มต้นคือ `npm run <name>` ถ้ามี script นั้น) ใส่ `false` เพื่อปิด
+- `ignore` เป็น regex ของ path ที่ไม่ต้องตรวจใน diff rules
+
+## Pre-push check
+
+`.husky/pre-push` รัน `node .iv/checks/check.mjs` ซึ่งทำเฉพาะสิ่งที่ตรวจด้วยเครื่องได้แน่นอน:
+
+| ตรวจ | Rule | ผล |
+|---|---|---|
+| `lint`, `typecheck`, `test` script | C-MNT-01/02, C-TEST-01 | fail ถ้าไม่ผ่าน, warn ถ้าไม่มี script |
+| `console.log` ในบรรทัดที่เพิ่ม (ไม่นับ test / scripts / config) | C-MNT-04 | fail |
+| pattern ของ secret (AWS, GitHub, Slack, Stripe, Google, private key, `password = "..."`) | C-SEC-01 | fail |
+| commit ไฟล์ `.env*` (ยกเว้น `.example` / `.sample`) | C-SEC-01 | fail |
+| เก็บ token ใน `localStorage` / `sessionStorage` | F-SEC-01 | fail |
+| `NEXT_PUBLIC_*SECRET*/PASSWORD/PRIVATE/DATABASE_URL` | F-SEC-04 | fail |
+| `$queryRawUnsafe` / `$executeRawUnsafe` | B-SEC-03 | fail |
+| diff เกิน `maxDiffLines` | C-GIT-05 | warn |
+| `any` / `@ts-ignore` ไม่มี comment, `dangerouslySetInnerHTML`, `synchronize: true` | C-MNT-03, F-SEC-08, B-REL-09 | warn |
+
+รันเองได้ด้วย `npm run iv:check` (เพิ่ม `-- --no-scripts` เพื่อตรวจเฉพาะ diff)
+ถ้าจำเป็นต้องยกเว้นบรรทัดไหน ใส่ comment `// iv-allow <console|secret|storage|public-env|html|raw-sql>: เหตุผล` ในบรรทัดนั้น แล้วอธิบายใน PR
+
+กฎที่ต้องใช้วิจารณญาณ (IDOR, N+1, error format ฯลฯ) ไม่อยู่ใน hook ให้ AI review (`iv-review`) และคน review ตรวจ
+
+## Workflow ของ dev
+
+1. เขียนโค้ด AI tool อ่านมาตรฐานผ่าน `AGENTS.md` / rules ของ tool นั้นอัตโนมัติ
+2. ก่อนเปิด PR สั่ง `iv-review` ใน tool ที่ใช้ แก้ MUST ให้หมด
+3. `git push` → pre-push check
+4. เปิด PR วางผล iv-review ในส่วน "AI review summary"
+
+## พัฒนา repo นี้
+
+```bash
+npm test
+```
+
+แก้กฎใน `nfr/` แล้ว bump `version` ใน `package.json` และเขียน `CHANGELOG.md` ทุกครั้ง โปรเจกต์จะเห็นเวอร์ชันใน `.iv/VERSION`
+
+## ยังไม่ทำ (v2)
+- GitHub reusable workflow / CI
+- publish ขึ้น npm (ตอนนี้ใช้ `npx github:…`)
+- mobile, shared package, starter template
