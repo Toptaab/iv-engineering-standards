@@ -5,7 +5,7 @@ import { sync, VERSION } from '../lib/sync.mjs';
 const HELP = `iv-standards v${VERSION} — Inter Vision Engineering Standard
 
 Usage:
-  iv-standards sync [options]   write/update the standard + AI tool files in a repo
+  iv-standards [sync] [options] write/update the standard + AI tool files in a repo
   iv-standards check [options]  same as sync --check (exit 1 if files are out of date)
 
 Options:
@@ -17,7 +17,7 @@ Options:
 `;
 
 const argv = process.argv.slice(2);
-const cmd = argv[0] && !argv[0].startsWith('-') ? argv.shift() : 'help';
+const cmd = argv[0] && !argv[0].startsWith('-') ? argv.shift() : 'sync'; // default: sync
 const opt = (name) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
@@ -50,7 +50,7 @@ try {
   for (const n of notes) console.log(`⚠️  ${n}`);
   if (check) {
     if (changed.length) {
-      console.log(`✖ out of date (iv-standards v${VERSION}):\n${changed.map((p) => `  ${p}`).join('\n')}\nRun: npx --yes github:Toptaab/iv-engineering-standards sync`);
+      console.log(`✖ out of date (iv-standards v${VERSION}):\n${changed.map((p) => `  ${p}`).join('\n')}\nRun: npx github:Toptaab/iv-engineering-standards`);
       process.exit(1);
     }
     console.log(`✔ up to date with iv-standards v${VERSION}`);
