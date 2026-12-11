@@ -39,6 +39,7 @@ If `origin/<base>` does not exist, use the local `<base>`. Review **committed** 
   3. If the diff adds or edits an ADR and sets `status: accepted`, list it under "ต้องตรวจเพิ่ม" so a human confirms the approval (`C-EXC-04`).
   4. Ordinary comments that explain business logic or a non-obvious algorithm are fine — do not report them.
   5. In the "ข้อยกเว้นที่ต้องเขียนเหตุผลใน PR" section, every MUST exception must name its ADR number.
+- **Noise comments (`C-CMT-*`)** — for every comment added or kept in a touched file, ask: does it say something the code cannot? Report as MUST: comments that restate the code or narrate steps (`C-CMT-01`), change-log / authorship / AI attribution comments (`C-CMT-02`), banners and dividers (`C-CMT-03`), commented-out code (`C-CMT-04`), and existing noise comments left in lines the diff touched (`C-CMT-05`). Group many hits in one file into a single row (`file:line, line, …`). Do not report why-comments, unit notes, external-constraint notes, or JSDoc on public APIs.
 - Process rules that a diff cannot show (backup, alerting owner, restore test) are out of scope unless the diff touches them.
 
 ## 4. Output

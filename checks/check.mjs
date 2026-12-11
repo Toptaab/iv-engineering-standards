@@ -356,7 +356,36 @@ function checkComments(file, at, text, adr, isCode, isTest) {
   const excuse = comment.match(EXCUSE);
   if (excuse && !adr.ids.length) {
     fail('C-EXC-01', `${at}: comment looks like an excuse/deferral ("${excuse[0]}") — follow the rule, track work in a ticket, or record a real exception as an ADR`);
+    return;
   }
+  checkNoise(at, text, comment, isStyle);
+}
+
+// Noise comments (C-CMT-*): change logs, AI attribution, banners, step narration, commented-out code.
+const CHANGELOG = new RegExp(
+  [
+    String.raw`^\s*(added|updated|fixed|changed|modified|removed|edited|refactored|new|renamed|moved|replaced)\b\s*(:|-|—|\(|by\b|on\b|to\b|from\b|this\b|for\b)`,
+    String.raw`\b(changed|moved|renamed|replaced) from\b`,
+    String.raw`^\s*(previously|old|was|before)\s*:`,
+    String.raw`\((new|updated|fixed|added|changed)\)`,
+    '^\\s*(เพิ่มใหม่|แก้ไขแล้ว|แก้ไข:|แก้จาก|เปลี่ยนจาก|ของเดิม|เดิมเป็น|อัปเดต:|อัพเดท:)',
+  ].join('|'),
+  'i',
+);
+const ATTRIBUTION = /\b(generated|written|added|created|updated|suggested|modified|fixed|refactored)\s+(by|with|using|via)\s+(an?\s+)?(ai|llm|claude|chatgpt|gpt[\w.-]*|copilot|cursor|codex|kiro|gemini|assistant)\b|\bai[- ](generated|assisted|written)\b|\bco-authored-by\b/i;
+const BANNER = /^[\s=\-*#_~+/<>]{5,}$|^\s*[=\-*#_~]{3,}.{0,60}[=\-*#_~]{3,}\s*$/;
+const STEP = /^\s*(step\s*\d+|ขั้นตอนที่\s*\d+)\b/i;
+const CODE_LIKE = /^\s*(import\s|export\s|const\s|let\s|var\s|return\b|await\s|if\s*\(|for\s*\(|while\s*\(|function\s|class\s|throw\s|console\.|this\.|[\w$.\]\[]+\s*\(.*\)\s*;?\s*$|[\w$.]+\s*=[^=].*;\s*$|<\/?[A-Z][\w.]*[\s>/]|\}\s*(else|catch|finally)?\b.*\{?\s*$|[{}]\s*;?\s*$)/;
+
+function checkNoise(at, text, comment, isStyle) {
+  const c = comment.trim();
+  if (!c) return;
+  if (ATTRIBUTION.test(c)) return fail('C-CMT-02', `${at}: AI / authorship comment — remove it (git history already records who changed what)`);
+  if (CHANGELOG.test(c)) return fail('C-CMT-02', `${at}: change-log comment ("${c.slice(0, 40)}") — remove it; describe the change in the commit / PR instead`);
+  if (BANNER.test(c)) return fail('C-CMT-03', `${at}: banner / divider comment — remove it; split the file or use functions instead`);
+  if (STEP.test(c)) return fail('C-CMT-01', `${at}: step-narration comment ("${c.slice(0, 40)}") — remove it; name functions / variables so the steps are obvious`);
+  const lineComment = !isStyle && /(?:^|[^:])\/\/(.*)$/.test(stripStrings(text)) && !/\/\*/.test(stripStrings(text));
+  if (lineComment && CODE_LIKE.test(c)) fail('C-CMT-04', `${at}: commented-out code — delete it (git keeps the history)`);
 }
 
 // ================================================================ helpers

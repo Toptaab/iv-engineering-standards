@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-draft.6 — 2026-12-11
+- เพิ่ม `C-CMT-01`…`C-CMT-05`: ห้าม comment รก — เล่าว่าโค้ดทำอะไร, Step 1/2/3, change-log / authorship / AI attribution, banner, โค้ดที่ comment ทิ้ง; AI ต้องลบ comment รกในไฟล์ที่แตะ
+- pre-push จับ change-log, attribution, banner, step narration, commented-out code; iv-review จับ comment ที่เล่าโค้ด
+
 ## 1.0.0-draft.5 — 2026-12-11
 - เพิ่ม `common.md` §3.6 (`C-EXC-01`…`C-EXC-05`): ห้าม comment แก้ตัว / ผัดผ่อน / TODO, ห้ามคำสั่งปิดการตรวจ และห้าม skip test; ข้อยกเว้นต้องเป็น ADR ที่ `accepted`; AI ห้ามอนุมัติ ADR เอง
 - `C-MNT-03` (`any`) และ `C-MNT-05` (TODO / โค้ดที่ comment ทิ้ง) เป็น MUST ไม่มีข้อยกเว้นด้วย comment อีกต่อไป

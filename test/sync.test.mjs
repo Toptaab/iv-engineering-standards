@@ -255,3 +255,47 @@ test('excuse comments and ADR exceptions (C-EXC)', () => {
   assert.match(out, /C-EXC-01\] apps\/api\/src\/bad\.spec\.ts:1: skipped or focused test/);
   assert.doesNotMatch(out, /ok\.ts/);
 });
+
+test('noise comments (C-CMT)', () => {
+  const { dir, w, git } = fixture();
+  sync({ target: dir, log: quiet });
+  git('add -A');
+  git('commit -qm "chore: sync"');
+  git('checkout -qb feature/noise');
+  const run = () =>
+    spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts', '--no-ai'], { cwd: dir, encoding: 'utf8' });
+
+  w('apps/api/src/fine.ts', [
+    '// ปัดเศษแบบ banker\'s rounding ตามที่กรมสรรพากรกำหนด',
+    '/**',
+    ' * Calculates VAT.',
+    ' * @example vat(100) // 7',
+    ' */',
+    'export const vat = (n: number) => Math.round(n * 0.07); // satang, not baht',
+    '',
+  ].join('\n'));
+  git('add -A');
+  git('commit -qm "feat: fine"');
+  let r = run();
+  assert.equal(r.status, 0, r.stdout);
+
+  w('apps/api/src/noisy.ts', [
+    '// Added: new helper for orders',
+    '// Updated by Claude to handle nulls',
+    '// ==========================',
+    '// Step 1: validate input',
+    '// const old = compute(x);',
+    '// changed from forEach to map',
+    '// เพิ่มใหม่ สำหรับหน้า order',
+    'export const y = 1;',
+    '',
+  ].join('\n'));
+  git('add -A');
+  git('commit -qm "feat: noisy"');
+  r = run();
+  assert.equal(r.status, 1);
+  for (const [line, rule] of [[1, 'C-CMT-02'], [2, 'C-CMT-02'], [3, 'C-CMT-03'], [4, 'C-CMT-01'], [5, 'C-CMT-04'], [6, 'C-CMT-02'], [7, 'C-CMT-02']]) {
+    assert.match(r.stdout, new RegExp(`${rule}\\] apps/api/src/noisy\\.ts:${line}:`), `line ${line}\n${r.stdout}`);
+  }
+  assert.doesNotMatch(r.stdout, /fine\.ts/);
+});
