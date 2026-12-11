@@ -1,6 +1,6 @@
 {
   "name": "iv-engineering-standards",
-  "version": "1.0.0-draft.2",
+  "version": "1.0.0-draft.3",
   "description": "Inter Vision Engineering & NFR Standard, plus a CLI that syncs it into project repos for Claude Code, Cursor, Copilot, Kiro and Codex.",
   "type": "module",
   "bin": {

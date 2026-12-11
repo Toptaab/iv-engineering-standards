@@ -65,6 +65,12 @@ applies_to: Next.js (App Router)
 - `F-REL-03` **MUST** มี `app/not-found.tsx` และเรียก `notFound()` เมื่อไม่พบ resource
 - `F-REL-04` **MUST** ตัดสินใจจาก error `code` ของ API (`B-REL-03`) ไม่ใช่จาก `message`
 - `F-REL-05` **MUST** ทุก mutation มีสถานะ pending (ปิดปุ่ม/กันกดซ้ำ) และแสดงผลสำเร็จ/ล้มเหลว
+- `F-REL-07` **MUST** ทุก action ที่เปลี่ยนข้อมูล (สร้าง, แก้ไข, ลบ, submit ฟอร์ม, อนุมัติ/ปฏิเสธ, เปลี่ยนสถานะ, import, ส่งข้อความ/อีเมล) ต้องผ่าน confirm 1 ชั้นก่อนเรียก API เสมอ ด้วย `ConfirmDialog` จาก shared component (หรือ modal ที่มีขั้นตอนยืนยันในตัว) ห้ามยิง mutation ตรงจากการกดปุ่มครั้งเดียว
+  - dialog บอกชัดว่ากำลังทำอะไรกับอะไร เช่น "ลบคำสั่งซื้อ #1024 ใช่ไหม" ไม่ใช่ "แน่ใจไหม" เฉย ๆ
+  - ปุ่มยืนยันใช้คำกริยาของ action ("ลบ", "บันทึก", "อนุมัติ") ไม่ใช่ "ตกลง"; ปุ่มยกเลิกเป็นค่า focus เริ่มต้น
+  - action ที่ย้อนไม่ได้ (ลบ, ส่งออกไปภายนอก, จ่ายเงิน) ใช้ variant `destructive` และบอกว่าย้อนไม่ได้
+  - ระหว่างรอ API ปุ่มยืนยันอยู่ในสถานะ pending และกันกดซ้ำ (`F-REL-05`); ถ้าล้มเหลวให้ dialog ยังเปิดอยู่พร้อม error
+  - ข้อยกเว้น (เช่น autosave, toggle ที่ต้องการความเร็ว) ต้องมี ADR
 - `F-REL-06` **SHOULD** ข้อความ error/empty state เป็นภาษาที่ผู้ใช้เข้าใจ และแยก empty state ออกจาก error state
 
 ---
@@ -94,7 +100,7 @@ applies_to: Next.js (App Router)
 path จริงของแต่ละโครงการกำหนดใน `.iv/config.json` → `designSystem`
 
 ### 5.1 ต้องมี
-- `F-DS-01` **MUST** ทุกโครงการมี design token, primitive component และ shared component ตั้งแต่ sprint แรก ก่อนเริ่มทำหน้าจอ feature
+- `F-DS-01` **MUST** ทุกโครงการมี design token, primitive component และ shared component ตั้งแต่ sprint แรก ก่อนเริ่มทำหน้าจอ feature โดย shared ต้องมี `ConfirmDialog` อย่างน้อย (ใช้กับ `F-REL-07`)
 - `F-DS-02` **MUST** มีรายการ component ที่มีอยู่ (`components/ui/README.md` หรือ Storybook / หน้า `/design` ที่ปิดใน production) บอกชื่อ, variant, ใช้เมื่อไหร่ อัปเดตทุกครั้งที่เพิ่ม primitive / shared
 - `F-DS-03` **MUST** UI library หลักมีชุดเดียว ห้ามผสม (เช่น shadcn + MUI + antd) ถ้าจำเป็นต้องมี ADR
 

@@ -31,6 +31,7 @@ PR ที่ไม่มีส่วนนี้ หรือยังมี MUS
 - [ ] Error ใช้ format มาตรฐาน + error code (B-REL-03 / F-REL-04)
 - [ ] List มี pagination, ไม่มี N+1 (B-DB-01, B-DB-02)
 - [ ] Migration มีแผน rollback (B-REL-10)
+- [ ] ทุก action ที่เปลี่ยนข้อมูลมี confirm dialog 1 ชั้น บอก action + เป้าหมายชัด (F-REL-07)
 - [ ] UI ใช้ primitive / shared + design token ไม่ hard-code สีหรือขนาด ไม่ craft component ซ้ำ (F-DS-04, F-DS-07, F-DS-08)
 - [ ] อัปเดต Swagger / README / .env.example ถ้าเกี่ยว (B-DOC-01, C-DOC-02)
 - [ ] PR ≤ 400 บรรทัด หรือระบุเหตุผล (C-GIT-05)

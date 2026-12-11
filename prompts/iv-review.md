@@ -31,6 +31,7 @@ If `origin/<base>` does not exist, use the local `<base>`. Include uncommitted c
   2. If a new component duplicates or nearly duplicates an existing one (same role, could be a variant, prop or composition), report `F-DS-07` (or `F-DS-09` if it copies a primitive) and name the existing component to use.
   3. Report hard-coded colors, spacing, radius, shadow or font values and Tailwind arbitrary values outside token files (`F-DS-04`), raw color names instead of semantic tokens (`F-DS-05`), and raw `<button>`, `<input>`, `<select>`, `<textarea>`, `<dialog>` outside primitives (`F-DS-08`).
   4. If a new primitive or shared component was added, check it uses tokens only, has variants, forwards `className`/`ref`, meets §4 accessibility, and is added to the inventory (`F-DS-12`, `F-DS-02`).
+  5. For every new or changed UI action that changes data (calls a mutation, Server Action, POST/PUT/PATCH/DELETE, or a form submit), check it opens a one-step confirm (`ConfirmDialog` or a modal with a confirm step) before the call. Report a direct call from a single click as `F-REL-07` (MUST), and a vague dialog ("แน่ใจไหม?", "ตกลง" button, no destructive variant on irreversible actions) as `F-REL-07` too.
   Put a "Component ใหม่" list in the report (see output) even when there are no violations.
 - Process rules that a diff cannot show (backup, alerting owner, restore test) are out of scope unless the diff touches them.
 

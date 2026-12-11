@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-draft.3 — 2026-12-11
+- เพิ่ม `F-REL-07` (MUST): ทุก action ที่เปลี่ยนข้อมูลต้องผ่าน confirm dialog 1 ชั้นเสมอ (`ConfirmDialog` ใน shared) บอก action + เป้าหมาย, ปุ่มเป็นคำกริยา, destructive variant สำหรับ action ที่ย้อนไม่ได้
+- `F-DS-01` บังคับให้ shared มี `ConfirmDialog`
+- AGENTS.md, iv-review และ PR checklist ตรวจข้อนี้
+
 ## 1.0.0-draft.2 — 2026-12-11
 - เพิ่ม `nfr/frontend.md` §5 Design System (`F-DS-01`…`F-DS-14`): ทุกโครงการต้องมี design token, primitive (`components/ui/`), shared (`components/shared/`) และรายการ component; ห้าม craft component ใหม่ถ้าของเดิมใช้ได้
 - `.iv/config.json` มี `designSystem` (tokens / primitives / shared) ตรวจหาค่าเริ่มต้นให้อัตโนมัติ
