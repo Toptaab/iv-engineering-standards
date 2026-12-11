@@ -23,7 +23,7 @@
 รันที่ root ของ repo โปรเจกต์ (ต้องมี `package.json`):
 
 ```bash
-npx --yes github:<github-user>/iv-engineering-standards sync
+npx --yes github:Toptaab/iv-engineering-standards sync
 ```
 
 ```bash
@@ -49,13 +49,13 @@ npm install
 ### อัปเดตมาตรฐาน
 
 ```bash
-npx --yes github:<github-user>/iv-engineering-standards sync
+npx --yes github:Toptaab/iv-engineering-standards sync
 ```
 
 ตรวจว่าโปรเจกต์ใช้มาตรฐานเวอร์ชันล่าสุดไหม (exit 1 ถ้าไม่ตรง):
 
 ```bash
-npx --yes github:<github-user>/iv-engineering-standards check
+npx --yes github:Toptaab/iv-engineering-standards check
 ```
 
 ### `.iv/config.json`

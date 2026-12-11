@@ -50,7 +50,7 @@ try {
   for (const n of notes) console.log(`⚠️  ${n}`);
   if (check) {
     if (changed.length) {
-      console.log(`✖ out of date (iv-standards v${VERSION}):\n${changed.map((p) => `  ${p}`).join('\n')}\nRun: npx iv-standards sync`);
+      console.log(`✖ out of date (iv-standards v${VERSION}):\n${changed.map((p) => `  ${p}`).join('\n')}\nRun: npx --yes github:Toptaab/iv-engineering-standards sync`);
       process.exit(1);
     }
     console.log(`✔ up to date with iv-standards v${VERSION}`);

@@ -19,5 +19,9 @@
   },
   "engines": {
     "node": ">=18.17"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Toptaab/iv-engineering-standards.git"
   }
 }
