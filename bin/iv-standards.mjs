@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
-import { sync, VERSION } from '../lib/sync.mjs';
+import { activateHooks, sync, VERSION } from '../lib/sync.mjs';
 
 const HELP = `iv-standards v${VERSION} — Inter Vision Engineering Standard
 
@@ -13,6 +13,7 @@ Options:
   --stack <list>        backend,frontend (default: detect from package.json / .iv/config.json)
   --base <branch>       base branch for review and diff checks (default: main)
   --dry-run             show what would change, write nothing
+  --no-install          do not run the package manager install to activate the hook
   -h, --help            show this help
 `;
 
@@ -56,7 +57,16 @@ try {
     console.log(`✔ up to date with iv-standards v${VERSION}`);
   } else {
     console.log(`\n✔ iv-standards v${VERSION} synced (stacks: ${config.stacks.join(', ')}). ${changed.length} file(s) changed.`);
-    if (changed.includes('package.json')) console.log('  Next: run your package manager install (e.g. npm install) so husky sets up the pre-push hook.');
+    if (!argv.includes('--dry-run')) {
+      const hooks = activateHooks(target, { install: !argv.includes('--no-install') });
+      if (hooks.active) {
+        console.log(`✔ pre-push hook ${hooks.how}`);
+      } else {
+        const bar = '!'.repeat(72);
+        console.log(`\n${bar}\n!! pre-push hook is NOT active: ${hooks.how}\n!! Nothing is checked on push until you run your package manager install\n!! (e.g. npm install) in ${target}\n${bar}`);
+        process.exitCode = 2;
+      }
+    }
   }
 } catch (e) {
   console.error(`✖ ${e.message}`);

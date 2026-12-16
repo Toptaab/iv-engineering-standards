@@ -4,7 +4,7 @@ import { execSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sync } from '../lib/sync.mjs';
+import { activateHooks, sync } from '../lib/sync.mjs';
 
 const quiet = () => {};
 
@@ -298,4 +298,39 @@ test('noise comments (C-CMT)', () => {
     assert.match(r.stdout, new RegExp(`${rule}\\] apps/api/src/noisy\\.ts:${line}:`), `line ${line}\n${r.stdout}`);
   }
   assert.doesNotMatch(r.stdout, /fine\.ts/);
+});
+
+test('init adds tsc typecheck for TypeScript repos without a typecheck script', () => {
+  const { dir, w } = fixture();
+  w('package.json', JSON.stringify({ name: 'demo', private: true, devDependencies: { typescript: '^5.6.0' } }, null, 2));
+  w('apps/api/tsconfig.json', '{}');
+  w('apps/web/tsconfig.json', '{}');
+  const { config } = sync({ target: dir, log: quiet });
+  assert.equal(
+    config.checks.typecheck,
+    'npx --no-install tsc --noEmit -p apps/api && npx --no-install tsc --noEmit -p apps/web',
+  );
+
+  const single = fixture();
+  single.w('package.json', JSON.stringify({ name: 's', dependencies: { '@nestjs/core': '^11.0.0' }, devDependencies: { typescript: '^5.6.0' } }));
+  single.w('tsconfig.json', '{}');
+  assert.equal(sync({ target: single.dir, log: quiet }).config.checks.typecheck, 'npx --no-install tsc --noEmit');
+
+  const withScript = fixture();
+  withScript.w('package.json', JSON.stringify({ name: 's', scripts: { typecheck: 'tsc -b' }, dependencies: { '@nestjs/core': '^11.0.0' }, devDependencies: { typescript: '^5.6.0' } }));
+  withScript.w('tsconfig.json', '{}');
+  assert.equal(sync({ target: withScript.dir, log: quiet }).config.checks.typecheck, undefined);
+
+  const disabled = fixture();
+  disabled.w('package.json', JSON.stringify({ name: 's', dependencies: { '@nestjs/core': '^11.0.0' }, devDependencies: { typescript: '^5.6.0' } }));
+  disabled.w('tsconfig.json', '{}');
+  disabled.w('.iv/config.json', JSON.stringify({ stacks: ['backend'], checks: { typecheck: false } }));
+  assert.equal(sync({ target: disabled.dir, log: quiet }).config.checks.typecheck, false);
+});
+
+test('activateHooks reports an inactive hook when husky is missing and install is off', () => {
+  const { dir } = fixture();
+  sync({ target: dir, log: quiet });
+  const r = activateHooks(dir, { install: false, log: quiet });
+  assert.deepEqual(r, { active: false, how: 'husky is not installed' });
 });

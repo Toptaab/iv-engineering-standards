@@ -26,9 +26,7 @@
 npx github:Toptaab/iv-engineering-standards
 ```
 
-```bash
-npm install
-```
+CLI จะเปิด pre-push hook ให้ทันที (ถ้ายังไม่มี husky จะรัน `npm install` / `pnpm install` / `yarn install` ให้เอง) ถ้าเปิดไม่สำเร็จจะขึ้นคำเตือนตัวใหญ่และ exit code 2 ใส่ `--no-install` ถ้าไม่อยากให้รัน install
 
 ครั้งแรก CLI จะตรวจ `package.json` (รวม `apps/*`, `packages/*`, `services/*`) หา `@nestjs/core` / `next` แล้วสร้าง `.iv/config.json` ถ้าตรวจไม่เจอให้ระบุเอง: `--stack backend,frontend`
 
@@ -77,7 +75,7 @@ npx --yes github:Toptaab/iv-engineering-standards check
 ```
 
 - `paths` ใช้ทั้ง glob ของ Cursor/Copilot/Kiro และให้ AI review รู้ว่าไฟล์ไหนเป็น stack ไหน
-- `checks.<lint|typecheck|test>` override คำสั่ง (ค่าเริ่มต้นคือ `npm run <name>` ถ้ามี script นั้น) ใส่ `false` เพื่อปิด
+- `checks.<lint|typecheck|test>` override คำสั่ง (ค่าเริ่มต้นคือ `npm run <name>` ถ้ามี script นั้น) ใส่ `false` เพื่อปิด; ถ้าโปรเจกต์ใช้ TypeScript แต่ไม่มี script `typecheck` sync จะใส่ `npx --no-install tsc --noEmit` ให้เอง
 - `designSystem` path (prefix) ของ token, primitive, shared ใช้ทั้ง pre-push และ AI review ถ้าโปรเจกต์วางไฟล์ต่างจากค่าเริ่มต้นให้แก้ตรงนี้
 - `ignore` เป็น regex ของ path ที่ไม่ต้องตรวจใน diff rules
 
