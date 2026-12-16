@@ -110,6 +110,8 @@ npx --yes github:Toptaab/iv-engineering-standards check
 | MUST > 0 | บล็อก ให้แก้แล้วรีวิวใหม่ |
 | MUST = 0 | ผ่าน (SHOULD แสดงเป็น warning) |
 
+- **คำสั่งเดียวจบ:** `npm run iv:review` รันรีวิวด้วย `claude` หรือ `codex` CLI ที่มีในเครื่อง แสดงผล แล้ว stamp ให้ ถ้าไม่มี CLI จะบอกวิธีรันใน editor แต่ละตัว
+- **dev ไม่ต้องจำ:** ครั้งแรกที่รัน `npm install` จะขึ้นกล่องอธิบายขั้นตอน (commit → `npm run iv:review` → แก้ MUST → push) หนึ่งครั้งต่อเครื่อง; ตอนโดนบล็อก pre-push แสดงกล่อง "How to run the AI review" บอกคำสั่งของทุก tool; และ AGENTS.md สั่งให้ AI ทุกตัวรันรีวิวเองก่อน push
 - **รีวิวเองใน tool:** iv-review เขียนรายงานลง `.iv/last-review.md` แล้วรัน `node .iv/checks/check.mjs stamp` ซึ่งบันทึก commit, hash ของ diff และจำนวน MUST/SHOULD ไว้บรรทัดแรก
 - **รีวิวอัตโนมัติ:** ถ้าเครื่องมี `claude` หรือ `codex` CLI และรีวิวหาย / เก่า pre-push จะรัน iv-review แบบ headless ให้เอง (ทดสอบแล้วประมาณ 20 วินาที) ปิดได้ด้วย `"review": { "auto": "off" }` ใน config หรือ `IV_AUTO_REVIEW=off`; บังคับตัวที่ใช้ด้วย `"claude"` / `"codex"`
 - รีวิวเฉพาะโค้ดที่ commit แล้ว ให้ commit ก่อนแล้วค่อยรีวิว

@@ -6,6 +6,8 @@
 // Usage:
 //   node .iv/checks/check.mjs [--no-scripts] [--no-diff] [--no-ai] [--base <branch>]   pre-push checks
 //   node .iv/checks/check.mjs stamp [--tool <name>]   stamp .iv/last-review.md after an AI review
+//   node .iv/checks/check.mjs review [--force]        run iv-review headless via claude / codex CLI
+//   node .iv/checks/check.mjs onboard                 one-time how-it-works note (runs from prepare)
 //
 // Env: IV_SKIP_AI=1 skips the AI review gate (emergency only; logged to .iv/review-skips.log)
 //      IV_AUTO_REVIEW=claude|codex|off overrides config.review.auto
@@ -22,6 +24,15 @@ const opt = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
+
+if (args[0] === 'onboard') {
+  try {
+    onboard();
+  } catch {
+    // never break npm install
+  }
+  process.exit(0);
+}
 
 const root = sh('git rev-parse --show-toplevel').trim();
 process.chdir(root);
@@ -90,6 +101,7 @@ function runChecks() {
   for (const f of failures) console.log(`❌ ${f}`);
   if (failures.length) {
     console.log(`\n✖ iv-standards: ${failures.length} MUST failure(s). Fix them, then push again.`);
+    if (showGuide) console.log(reviewGuide());
     process.exitCode = 1; // not process.exit(): lets piped stdout flush on macOS
   } else {
     console.log(`\n✔ iv-standards: passed${warnings.length ? ` with ${warnings.length} warning(s)` : ''}`);
@@ -189,7 +201,8 @@ function aiReviewGate() {
     }
   }
 
-  const how = 'run iv-review (Claude/Cursor/Copilot: /iv-review · Kiro: #iv-review · Codex: $iv-review), then push again';
+  const how = 'see "How to run the AI review" below';
+  if (state.status !== 'ok') showGuide = true;
   if (state.status === 'missing') fail(rule, `no AI review found (${REVIEW_FILE}) — ${how}`);
   else if (state.status === 'invalid') fail(rule, `${REVIEW_FILE} is not a stamped iv-review report — ${how}`);
   else if (state.status === 'stale') fail(rule, `AI review is out of date (reviewed diff ${state.stamp.diff}, now ${t.diffHash}) — ${how}`);
@@ -209,8 +222,9 @@ function reviewState(t) {
   return { status: 'ok', stamp: r.stamp };
 }
 
-function pickRunner(reviewCfg) {
-  const pref = process.env.IV_AUTO_REVIEW ?? reviewCfg.auto ?? 'detect';
+function pickRunner(reviewCfg, explicit = false) {
+  let pref = process.env.IV_AUTO_REVIEW ?? reviewCfg.auto ?? 'detect';
+  if (explicit && (pref === 'off' || pref === false)) pref = 'detect';
   if (pref === 'off' || pref === false) return null;
   const has = (bin) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [bin], { stdio: 'ignore' }).status === 0;
   const runners = {
@@ -606,9 +620,104 @@ function sh(cmd) {
   return execSync(cmd, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
+// ---------------------------------------------------------------- review guide, review command, onboarding
+
+function reviewGuide() {
+  return [
+    '',
+    '┌─ How to run the AI review ─────────────────────────────────────────────',
+    '│ Every push needs an AI review of your committed changes (MUST = 0).',
+    '│',
+    '│ Easiest — one command, works if `claude` or `codex` CLI is installed:',
+    '│     npm run iv:review          (yarn iv:review / pnpm iv:review)',
+    '│',
+    '│ Or ask the AI in your editor, then push again:',
+    '│     Claude Code   /iv-review',
+    '│     Cursor        /iv-review',
+    '│     Copilot       /iv-review   (VS Code chat, agent mode)',
+    '│     Kiro          #iv-review   (type it in the chat)',
+    '│     Codex         $iv-review',
+    '│',
+    '│ The review saves .iv/last-review.md — paste it into the PR description.',
+    '│ Commit first: only committed code is reviewed. Any new commit needs a new review.',
+    '└─────────────────────────────────────────────────────────────────────────',
+  ].join('\n');
+}
+
+function reviewCommand() {
+  const t = reviewTarget();
+  if (!t) {
+    console.error(`✖ base branch "${base}" not found — fetch it first (git fetch origin ${base})`);
+    process.exitCode = 1;
+    return;
+  }
+  if (t.empty) {
+    console.log(`✔ nothing to review: no committed changes vs ${t.baseRef}`);
+    return;
+  }
+  const dirty = sh('git status --porcelain').split('\n').filter((l) => l && !l.endsWith(REVIEW_FILE));
+  if (dirty.length) console.log('⚠️  uncommitted changes are NOT reviewed — commit them first, then run this again.');
+  let state = reviewState(t);
+  if (state.status === 'ok' && !flag('--force')) {
+    console.log(`✔ AI review already up to date: MUST 0, SHOULD ${state.stamp.should}. Push when ready.`);
+    return;
+  }
+  const runner = pickRunner(config.review ?? {}, true);
+  if (!runner) {
+    console.log('✖ no `claude` or `codex` CLI found on this machine.');
+    console.log(reviewGuide());
+    process.exitCode = 1;
+    return;
+  }
+  console.log(`▶ running iv-review with ${runner.name}… (about 20–60 s)`);
+  if (!runHeadless(runner, config.review?.timeoutSec ?? 600)) {
+    process.exitCode = 1;
+    return;
+  }
+  state = reviewState(t);
+  console.log(`\n${readFileSync(REVIEW_FILE, 'utf8').replace(STAMP_RE, '').trim()}\n`);
+  if (state.status === 'ok') console.log('✔ MUST = 0 — you can push now.');
+  else {
+    console.log('✖ fix the MUST items above, commit, and run `npm run iv:review` again.');
+    process.exitCode = 1;
+  }
+}
+
+function onboard() {
+  if (process.env.CI) return;
+  const gitDir = safe('git rev-parse --absolute-git-dir');
+  const marker = gitDir && join(gitDir, 'iv-onboarded');
+  if (!marker || existsSync(marker)) return;
+  console.log(
+    [
+      '',
+      '╔══ IV Engineering Standard is set up in this repo ══════════════════════',
+      '║ Before every git push, a pre-push hook runs lint, typecheck, tests,',
+      '║ rule checks, and requires an AI review of your committed changes.',
+      '║',
+      '║   1. commit your work',
+      '║   2. npm run iv:review      (or /iv-review in your AI editor)',
+      '║   3. fix MUST items → commit → review again until MUST = 0',
+      '║   4. git push, then paste .iv/last-review.md into the PR',
+      '║',
+      '║ Rules: .iv/standards/*.md · Help: README of iv-engineering-standards',
+      '╚═════════════════════════════════════════════════════════════════════════',
+      '',
+    ].join('\n'),
+  );
+  try {
+    writeFileSync(marker, new Date().toISOString());
+  } catch {
+    // read-only checkout: show the note again next time
+  }
+}
+
 // ---------------------------------------------------------------- entry (last, after all module constants)
+let showGuide = false;
 if (args[0] === 'stamp') {
   stampReview(opt('--tool') ?? 'manual');
+} else if (args[0] === 'review') {
+  reviewCommand();
 } else {
   runChecks();
 }

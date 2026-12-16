@@ -3,6 +3,10 @@
 ## 1.0.0-draft.7 — 2026-12-16
 - sync เพิ่ม `checks.typecheck` ให้เอง (`npx --no-install tsc --noEmit`, หรือ `-p <app>` ต่อแอปใน monorepo) เมื่อโปรเจกต์ใช้ TypeScript และไม่มี script `typecheck`; ไม่ทับค่าที่ตั้งไว้แล้ว (รวม `false`)
 - แก้บั๊ก `C-EXC-03`: ตรวจการอ้าง ADR เฉพาะใน comment ของไฟล์ source (ts/js/css) เท่านั้น ไฟล์ที่ kit สร้าง (AGENTS.md, copilot-instructions, PR template, docs/adr) ที่พูดถึง ADR-000 / ADR-012 ไม่ทำให้ push แรกพังอีก
+- `npm run iv:review` คำสั่งเดียวรันรีวิวด้วย claude / codex CLI แล้ว stamp ให้ ไม่มี CLI ก็บอกวิธีรันราย tool
+- ตอนโดนบล็อกเพราะยังไม่รีวิว แสดงกล่อง "How to run the AI review" บอกคำสั่งของทุก tool
+- `npm install` ครั้งแรกในแต่ละเครื่องแสดงกล่องอธิบาย flow ก่อน push (ผ่าน `prepare`, ไม่ทำให้ install พังถ้าไม่ใช่ git repo)
+- AGENTS.md: AI ต้องรัน iv-review เองก่อน push โดยไม่ต้องรอให้สั่ง
 - sync เปิด pre-push hook ทันที: ถ้ายังไม่มี husky จะรัน install ของ package manager ที่ใช้ แล้วเรียก husky ตั้ง `core.hooksPath`; ถ้าไม่สำเร็จแสดงคำเตือนชัด ๆ และ exit 2 (`--no-install` เพื่อข้าม)
 
 ## 1.0.0-draft.6 — 2026-12-11

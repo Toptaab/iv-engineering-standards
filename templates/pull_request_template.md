@@ -6,7 +6,8 @@
 
 ## AI review summary
 <!--
-รัน iv-review ก่อนเปิด PR แล้ววางผลทั้งก้อนที่นี่
+รัน iv-review ก่อนเปิด PR แล้ววางผลทั้งก้อนที่นี่ (`.iv/last-review.md`)
+- Terminal: `npm run iv:review` (ใช้ claude / codex CLI ที่มีในเครื่อง)
 - Claude Code: /iv-review
 - Cursor: /iv-review
 - Copilot (VS Code): /iv-review

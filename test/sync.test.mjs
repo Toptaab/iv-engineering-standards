@@ -62,7 +62,7 @@ test('sync writes files for every tool and is idempotent', () => {
   assert.match(readFileSync(join(dir, '.cursor/rules/iv-backend.mdc'), 'utf8'), /globs: apps\/api\/\*\*\/\*\.ts/);
 
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  assert.equal(pkg.scripts.prepare, 'husky');
+  assert.equal(pkg.scripts.prepare, 'husky && node .iv/checks/check.mjs onboard');
   assert.equal(pkg.scripts['iv:check'], 'node .iv/checks/check.mjs');
 
   const second = sync({ target: dir, check: true, log: quiet });
@@ -344,4 +344,32 @@ test('fresh install passes C-EXC-03: docs mentioning ADR-000 / ADR-012 are not e
   const r = spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts', '--no-ai'], { cwd: dir, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout);
   assert.doesNotMatch(r.stdout, /C-EXC-03/);
+});
+
+test('blocked push explains how to run the review; iv:review script and onboarding are installed', () => {
+  const { dir, w, git } = fixture();
+  sync({ target: dir, log: quiet });
+  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  assert.equal(pkg.scripts['iv:review'], 'node .iv/checks/check.mjs review');
+  assert.match(pkg.scripts.prepare, /husky && node \.iv\/checks\/check\.mjs onboard/);
+  git('add -A');
+  git('commit -qm "chore: sync"');
+  git('checkout -qb feature/guide');
+  w('apps/api/src/a.ts', 'export const a = 1;\n');
+  git('add -A');
+  git('commit -qm "feat: a"');
+  const r = spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts'], { cwd: dir, encoding: 'utf8', env: { ...process.env, IV_AUTO_REVIEW: 'off' } });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /How to run the AI review/);
+  assert.match(r.stdout, /npm run iv:review/);
+  assert.match(r.stdout, /Kiro\s+#iv-review/);
+
+  const first = spawnSync('node', ['.iv/checks/check.mjs', 'onboard'], { cwd: dir, encoding: 'utf8', env: { ...process.env, CI: '' } });
+  assert.equal(first.status, 0);
+  assert.match(first.stdout, /IV Engineering Standard is set up/);
+  const second = spawnSync('node', ['.iv/checks/check.mjs', 'onboard'], { cwd: dir, encoding: 'utf8', env: { ...process.env, CI: '' } });
+  assert.equal(second.stdout.trim(), '');
+
+  const outside = spawnSync('node', [join(dir, '.iv/checks/check.mjs'), 'onboard'], { cwd: tmpdir(), encoding: 'utf8' });
+  assert.equal(outside.status, 0);
 });
