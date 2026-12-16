@@ -334,3 +334,14 @@ test('activateHooks reports an inactive hook when husky is missing and install i
   const r = activateHooks(dir, { install: false, log: quiet });
   assert.deepEqual(r, { active: false, how: 'husky is not installed' });
 });
+
+test('fresh install passes C-EXC-03: docs mentioning ADR-000 / ADR-012 are not exceptions', () => {
+  const { dir, git } = fixture();
+  git('checkout -qb feature/adopt');
+  sync({ target: dir, log: quiet });
+  git('add -A');
+  git('commit -qm "chore: adopt iv-standards"');
+  const r = spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts', '--no-ai'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /C-EXC-03/);
+});

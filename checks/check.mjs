@@ -469,7 +469,10 @@ function checkLine(file, line, text) {
   const isTest = /(\.|\/)(spec|test|e2e-spec)\.[jt]sx?$|(^|\/)(__tests__|test|tests|e2e)\//.test(file);
   const isTooling = /(^|\/)(scripts|tools)\/|\.config\.(m?[jt]s|cjs)$|(^|\/)\.husky\//.test(file);
   // A line may break a rule only when it references an accepted ADR (e.g. "-- ADR-007").
-  const adr = adrRefs(at, text);
+  // ADR references only count (and are only validated) inside comments of source files;
+  // docs, templates and markdown that merely mention ADR-NNN are not exceptions.
+  const isSource = isCode || /\.(css|scss|sass|less)$/.test(file);
+  const adr = isSource ? adrRefs(at, commentOf(text, /\.(css|scss|sass|less)$/.test(file))) : { valid: false, ids: [] };
   const allowed = () => adr.valid;
 
   checkComments(file, at, text, adr, isCode, isTest);
