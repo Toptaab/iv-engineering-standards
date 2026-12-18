@@ -4,7 +4,7 @@ import { execSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sync } from '../lib/sync.mjs';
+import { activateHooks, sync } from '../lib/sync.mjs';
 
 const quiet = () => {};
 
@@ -62,7 +62,7 @@ test('sync writes files for every tool and is idempotent', () => {
   assert.match(readFileSync(join(dir, '.cursor/rules/iv-backend.mdc'), 'utf8'), /globs: apps\/api\/\*\*\/\*\.ts/);
 
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  assert.equal(pkg.scripts.prepare, 'husky');
+  assert.equal(pkg.scripts.prepare, 'husky && node .iv/checks/check.mjs onboard');
   assert.equal(pkg.scripts['iv:check'], 'node .iv/checks/check.mjs');
 
   const second = sync({ target: dir, check: true, log: quiet });
@@ -298,4 +298,78 @@ test('noise comments (C-CMT)', () => {
     assert.match(r.stdout, new RegExp(`${rule}\\] apps/api/src/noisy\\.ts:${line}:`), `line ${line}\n${r.stdout}`);
   }
   assert.doesNotMatch(r.stdout, /fine\.ts/);
+});
+
+test('init adds tsc typecheck for TypeScript repos without a typecheck script', () => {
+  const { dir, w } = fixture();
+  w('package.json', JSON.stringify({ name: 'demo', private: true, devDependencies: { typescript: '^5.6.0' } }, null, 2));
+  w('apps/api/tsconfig.json', '{}');
+  w('apps/web/tsconfig.json', '{}');
+  const { config } = sync({ target: dir, log: quiet });
+  assert.equal(
+    config.checks.typecheck,
+    'npx --no-install tsc --noEmit -p apps/api && npx --no-install tsc --noEmit -p apps/web',
+  );
+
+  const single = fixture();
+  single.w('package.json', JSON.stringify({ name: 's', dependencies: { '@nestjs/core': '^11.0.0' }, devDependencies: { typescript: '^5.6.0' } }));
+  single.w('tsconfig.json', '{}');
+  assert.equal(sync({ target: single.dir, log: quiet }).config.checks.typecheck, 'npx --no-install tsc --noEmit');
+
+  const withScript = fixture();
+  withScript.w('package.json', JSON.stringify({ name: 's', scripts: { typecheck: 'tsc -b' }, dependencies: { '@nestjs/core': '^11.0.0' }, devDependencies: { typescript: '^5.6.0' } }));
+  withScript.w('tsconfig.json', '{}');
+  assert.equal(sync({ target: withScript.dir, log: quiet }).config.checks.typecheck, undefined);
+
+  const disabled = fixture();
+  disabled.w('package.json', JSON.stringify({ name: 's', dependencies: { '@nestjs/core': '^11.0.0' }, devDependencies: { typescript: '^5.6.0' } }));
+  disabled.w('tsconfig.json', '{}');
+  disabled.w('.iv/config.json', JSON.stringify({ stacks: ['backend'], checks: { typecheck: false } }));
+  assert.equal(sync({ target: disabled.dir, log: quiet }).config.checks.typecheck, false);
+});
+
+test('activateHooks reports an inactive hook when husky is missing and install is off', () => {
+  const { dir } = fixture();
+  sync({ target: dir, log: quiet });
+  const r = activateHooks(dir, { install: false, log: quiet });
+  assert.deepEqual(r, { active: false, how: 'husky is not installed' });
+});
+
+test('fresh install passes C-EXC-03: docs mentioning ADR-000 / ADR-012 are not exceptions', () => {
+  const { dir, git } = fixture();
+  git('checkout -qb feature/adopt');
+  sync({ target: dir, log: quiet });
+  git('add -A');
+  git('commit -qm "chore: adopt iv-standards"');
+  const r = spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts', '--no-ai'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /C-EXC-03/);
+});
+
+test('blocked push explains how to run the review; iv:review script and onboarding are installed', () => {
+  const { dir, w, git } = fixture();
+  sync({ target: dir, log: quiet });
+  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  assert.equal(pkg.scripts['iv:review'], 'node .iv/checks/check.mjs review');
+  assert.match(pkg.scripts.prepare, /husky && node \.iv\/checks\/check\.mjs onboard/);
+  git('add -A');
+  git('commit -qm "chore: sync"');
+  git('checkout -qb feature/guide');
+  w('apps/api/src/a.ts', 'export const a = 1;\n');
+  git('add -A');
+  git('commit -qm "feat: a"');
+  const r = spawnSync('node', ['.iv/checks/check.mjs', '--no-scripts'], { cwd: dir, encoding: 'utf8', env: { ...process.env, IV_AUTO_REVIEW: 'off' } });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /How to run the AI review/);
+  assert.match(r.stdout, /npm run iv:review/);
+  assert.match(r.stdout, /Kiro\s+#iv-review/);
+
+  const first = spawnSync('node', ['.iv/checks/check.mjs', 'onboard'], { cwd: dir, encoding: 'utf8', env: { ...process.env, CI: '' } });
+  assert.equal(first.status, 0);
+  assert.match(first.stdout, /IV Engineering Standard is set up/);
+  const second = spawnSync('node', ['.iv/checks/check.mjs', 'onboard'], { cwd: dir, encoding: 'utf8', env: { ...process.env, CI: '' } });
+  assert.equal(second.stdout.trim(), '');
+
+  const outside = spawnSync('node', [join(dir, '.iv/checks/check.mjs'), 'onboard'], { cwd: tmpdir(), encoding: 'utf8' });
+  assert.equal(outside.status, 0);
 });

@@ -26,9 +26,7 @@
 npx github:Toptaab/iv-engineering-standards
 ```
 
-```bash
-npm install
-```
+CLI จะเปิด pre-push hook ให้ทันที (ถ้ายังไม่มี husky จะรัน `npm install` / `pnpm install` / `yarn install` ให้เอง) ถ้าเปิดไม่สำเร็จจะขึ้นคำเตือนตัวใหญ่และ exit code 2 ใส่ `--no-install` ถ้าไม่อยากให้รัน install
 
 ครั้งแรก CLI จะตรวจ `package.json` (รวม `apps/*`, `packages/*`, `services/*`) หา `@nestjs/core` / `next` แล้วสร้าง `.iv/config.json` ถ้าตรวจไม่เจอให้ระบุเอง: `--stack backend,frontend`
 
@@ -77,7 +75,7 @@ npx --yes github:Toptaab/iv-engineering-standards check
 ```
 
 - `paths` ใช้ทั้ง glob ของ Cursor/Copilot/Kiro และให้ AI review รู้ว่าไฟล์ไหนเป็น stack ไหน
-- `checks.<lint|typecheck|test>` override คำสั่ง (ค่าเริ่มต้นคือ `npm run <name>` ถ้ามี script นั้น) ใส่ `false` เพื่อปิด
+- `checks.<lint|typecheck|test>` override คำสั่ง (ค่าเริ่มต้นคือ `npm run <name>` ถ้ามี script นั้น) ใส่ `false` เพื่อปิด; ถ้าโปรเจกต์ใช้ TypeScript แต่ไม่มี script `typecheck` sync จะใส่ `npx --no-install tsc --noEmit` ให้เอง
 - `designSystem` path (prefix) ของ token, primitive, shared ใช้ทั้ง pre-push และ AI review ถ้าโปรเจกต์วางไฟล์ต่างจากค่าเริ่มต้นให้แก้ตรงนี้
 - `ignore` เป็น regex ของ path ที่ไม่ต้องตรวจใน diff rules
 
@@ -112,6 +110,8 @@ npx --yes github:Toptaab/iv-engineering-standards check
 | MUST > 0 | บล็อก ให้แก้แล้วรีวิวใหม่ |
 | MUST = 0 | ผ่าน (SHOULD แสดงเป็น warning) |
 
+- **คำสั่งเดียวจบ:** `npm run iv:review` รันรีวิวด้วย `claude` หรือ `codex` CLI ที่มีในเครื่อง แสดงผล แล้ว stamp ให้ ถ้าไม่มี CLI จะบอกวิธีรันใน editor แต่ละตัว
+- **dev ไม่ต้องจำ:** ครั้งแรกที่รัน `npm install` จะขึ้นกล่องอธิบายขั้นตอน (commit → `npm run iv:review` → แก้ MUST → push) หนึ่งครั้งต่อเครื่อง; ตอนโดนบล็อก pre-push แสดงกล่อง "How to run the AI review" บอกคำสั่งของทุก tool; และ AGENTS.md สั่งให้ AI ทุกตัวรันรีวิวเองก่อน push
 - **รีวิวเองใน tool:** iv-review เขียนรายงานลง `.iv/last-review.md` แล้วรัน `node .iv/checks/check.mjs stamp` ซึ่งบันทึก commit, hash ของ diff และจำนวน MUST/SHOULD ไว้บรรทัดแรก
 - **รีวิวอัตโนมัติ:** ถ้าเครื่องมี `claude` หรือ `codex` CLI และรีวิวหาย / เก่า pre-push จะรัน iv-review แบบ headless ให้เอง (ทดสอบแล้วประมาณ 20 วินาที) ปิดได้ด้วย `"review": { "auto": "off" }` ใน config หรือ `IV_AUTO_REVIEW=off`; บังคับตัวที่ใช้ด้วย `"claude"` / `"codex"`
 - รีวิวเฉพาะโค้ดที่ commit แล้ว ให้ commit ก่อนแล้วค่อยรีวิว
