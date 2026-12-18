@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.0-draft.8 — 2026-12-18
+- แก้ Docker build พัง: `prepare` เรียก onboarding เฉพาะเมื่อมี `.iv/checks/check.mjs` (Dockerfile ที่ copy แค่ package.json ก่อน `yarn install` ไม่ MODULE_NOT_FOUND อีก) — sync แก้ค่า prepare แบบเก่าให้เอง
+
 ## 1.0.0-draft.7 — 2026-12-16
 - sync เพิ่ม `checks.typecheck` ให้เอง (`npx --no-install tsc --noEmit`, หรือ `-p <app>` ต่อแอปใน monorepo) เมื่อโปรเจกต์ใช้ TypeScript และไม่มี script `typecheck`; ไม่ทับค่าที่ตั้งไว้แล้ว (รวม `false`)
 - แก้บั๊ก `C-EXC-03`: ตรวจการอ้าง ADR เฉพาะใน comment ของไฟล์ source (ts/js/css) เท่านั้น ไฟล์ที่ kit สร้าง (AGENTS.md, copilot-instructions, PR template, docs/adr) ที่พูดถึง ADR-000 / ADR-012 ไม่ทำให้ push แรกพังอีก

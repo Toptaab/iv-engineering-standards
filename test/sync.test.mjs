@@ -4,7 +4,7 @@ import { execSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { activateHooks, sync } from '../lib/sync.mjs';
+import { activateHooks, ONBOARD, sync } from '../lib/sync.mjs';
 
 const quiet = () => {};
 
@@ -62,7 +62,7 @@ test('sync writes files for every tool and is idempotent', () => {
   assert.match(readFileSync(join(dir, '.cursor/rules/iv-backend.mdc'), 'utf8'), /globs: apps\/api\/\*\*\/\*\.ts/);
 
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  assert.equal(pkg.scripts.prepare, 'husky && node .iv/checks/check.mjs onboard');
+  assert.equal(pkg.scripts.prepare, `husky && ${ONBOARD}`);
   assert.equal(pkg.scripts['iv:check'], 'node .iv/checks/check.mjs');
 
   const second = sync({ target: dir, check: true, log: quiet });
@@ -351,7 +351,7 @@ test('blocked push explains how to run the review; iv:review script and onboardi
   sync({ target: dir, log: quiet });
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   assert.equal(pkg.scripts['iv:review'], 'node .iv/checks/check.mjs review');
-  assert.match(pkg.scripts.prepare, /husky && node \.iv\/checks\/check\.mjs onboard/);
+  assert.equal(pkg.scripts.prepare, `husky && ${ONBOARD}`);
   git('add -A');
   git('commit -qm "chore: sync"');
   git('checkout -qb feature/guide');
@@ -372,4 +372,18 @@ test('blocked push explains how to run the review; iv:review script and onboardi
 
   const outside = spawnSync('node', [join(dir, '.iv/checks/check.mjs'), 'onboard'], { cwd: tmpdir(), encoding: 'utf8' });
   assert.equal(outside.status, 0);
+});
+
+test('prepare works without .iv/ (Docker: package.json copied before the rest) and migrates the old form', () => {
+  const { dir, w } = fixture();
+  w('package.json', JSON.stringify({ name: 'd', dependencies: { '@nestjs/core': '^11.0.0' }, scripts: { prepare: 'husky && node .iv/checks/check.mjs onboard' } }));
+  sync({ target: dir, log: quiet });
+  const prepare = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts.prepare;
+  assert.equal(prepare, `husky && ${ONBOARD}`);
+
+  const docker = mkdtempSync(join(tmpdir(), 'iv-docker-'));
+  const onboardOnly = prepare.replace(/^husky && /, '');
+  const r = spawnSync(onboardOnly, { cwd: docker, shell: true, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /MODULE_NOT_FOUND/);
 });
